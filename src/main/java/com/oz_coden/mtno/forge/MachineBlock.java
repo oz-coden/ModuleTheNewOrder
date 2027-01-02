@@ -52,7 +52,7 @@ final class MachineBlock extends BaseEntityBlock {
             if(kind.tank()&&!player.isSpectator()&&!tool.isEmpty()&&net.minecraftforge.fluids.FluidUtil.interactWithFluidHandler(player,hand,level,pos,hit.getDirection()))
                 return InteractionResult.CONSUME;
             if(m.acceptsStock(tool))player.openMenu(m);
-            else if(tool.getItem() instanceof Grade.Kit kit&&kind.ticks>0&&!player.isSpectator()){
+            else if(tool.getItem() instanceof Grade.Kit kit&&(kind.ticks>0||kind==Kind.MODULE)&&!player.isSpectator()){
                 boolean ok=kit.target==m.grade.tier()+1&&Grade.of(tool).compression()==m.grade.compression();
                 if(ok)ok=m.changeTier(kit.target);
                 if(ok){

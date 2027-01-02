@@ -18,7 +18,7 @@ final class ProcessOrder extends ShapelessRecipe {
     final Processes.Rule rule;
     final int tier;
     private static final EnumSet<Kind> ENABLED=EnumSet.of(Kind.ASSEMBLER,Kind.ROLLER,Kind.CUTTER,Kind.CRUSHER,Kind.COMPRESSOR);
-    static boolean supports(Kind kind){return ENABLED.contains(kind)||kind.refining()||kind.fluidProcess()||kind.industrial()||kind==Kind.SMELTER;}
+    static boolean supports(Kind kind){return kind==Kind.MODULE||ENABLED.contains(kind)||kind.refining()||kind.fluidProcess()||kind.industrial()||kind==Kind.SMELTER;}
     private ProcessOrder(ResourceLocation id,Processes.Rule rule,NonNullList<Ingredient> slots){
         super(id,"",CraftingBookCategory.MISC,rule.product().copy(),slots);
         this.rule=rule;

@@ -98,7 +98,7 @@ public final class MTNO {
             final int compression=c;
             for(Kind kind:Kind.values()){
                 if(kind==Kind.MODULE&&c!=0)continue;
-                for(int t=1;t<=(kind.ticks>0?7:1);t++){
+                for(int t=1;t<=7;t++){
                     final int tier=t;
                     MACHINES.add(block(kind.key(t,c),()->new MachineBlock(kind,tier,compression)));
                 }
@@ -207,7 +207,7 @@ public final class MTNO {
         });
         tab("machines","t1_crusher","storage",out->{
 
-            out.accept(item("basic_module"));
+            for(int t=1;t<=7;t++)out.accept(item(Kind.MODULE.key(t)));
             for(int t=1;t<=7;t++)for(Kind k:Kind.values())if(k.ticks>0)out.accept(item(k.key(t)));
             for(int t=2;t<=7;t++)out.accept(item(Grade.kitKey(t,0)));
             for(boolean speed:new boolean[]{true,false})for(int t=1;t<=7;t++)

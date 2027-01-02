@@ -1448,7 +1448,7 @@ public class Production {
             var tab=net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.get(id(name));
             tab.buildContents(params);
             var entries=new java.util.ArrayList<>(tab.getDisplayItems());
-            int size=switch(name){case "industry"->197;case "storage"->367;case "machines"->175;case "growth"->109;default->1440;};
+            int size=switch(name){case "industry"->197;case "storage"->367;case "machines"->181;case "growth"->109;default->1440;};
             h.assertTrue(entries.size()==size&&tab.getSearchTabDisplayItems().size()==size,"Size: "+name+" "+entries.size());
             for(int i=0;i<entries.size();i++){
                 var stack=entries.get(i);
@@ -4052,6 +4052,127 @@ public class Production {
         h.assertTrue(result.equals("ordered"),"Soil core "+result);
         h.runAtTickTime(24,()->{
             h.assertTrue(stock(d,item("dirt_core"))==1&&used(d,0)==1,"Soil core not delivered");h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void moduleTierPages(GameTestHelper h){
+        module(h,"t1_roller");
+        var pl=h.makeMockSurvivalPlayer();
+        var pos=h.absolutePos(p(2));var w=h.getLevel();
+        var hit=new net.minecraft.world.phys.BlockHitResult(pos.getCenter(),Direction.UP,pos,false);
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+        for(int i=2;i<=7;i++){
+            pl.setItemInHand(hand,new ItemStack(item("tier_"+i+"_kit")));
+            w.getBlockState(pos).use(w,pl,hand,hit);
+            h.assertTrue(w.getBlockState(pos).is(Block.byItem(item("t"+i+"_module"))),"Module refit "+i);
+            var view=open(h,2,pl);
+            h.assertTrue(view.getSlot(4).getItem().is(item("t1_roller")),"Lost row on refit");
+            if(i==2){buttons(h,pl,view,94);h.assertTrue(view.getSlot(5).isActive()&&!view.getSlot(6).isActive(),"T2 cap");}
+        }
+        var other=open(h,2,h.makeMockSurvivalPlayer());
+        var menu=open(h,2,pl);
+        buttons(h,pl,menu,93);
+        h.assertTrue(!menu.getSlot(7).mayPlace(new ItemStack(item("t7_module")))&&menu.getSlot(7).isActive(),"Nesting/slot");
+        h.assertTrue(!menu.getSlot(10).mayPlace(new ItemStack(item("t1_item_cell"))),"Third cell");
+        menu.getSlot(7).set(new ItemStack(item("t1_cutter")));
+        buttons(h,pl,menu,95,99,107,111,115);
+        h.assertTrue(other.getSlot(4).getItem().is(item("t1_roller"))&&!other.getSlot(7).hasItem(),"Shared viewport");
+        var be=h.getBlockEntity(p(2));be.load(be.saveWithoutMetadata());
+        var row=be.saveWithoutMetadata().getCompound("Rack").getCompound("Lane15");
+        h.assertTrue(row.getInt("SpeedLimit")==95&&row.getInt("Weight")==2&&row.getInt("Priority")==1
+            &&row.getBoolean("Supplement")&&menu.getSlot(7).getItem().is(item("t1_cutter")),"Lane 16 settings");
+        buttons(h,pl,menu,117,94);
+        h.assertTrue(menu.getSlot(4).getItem().is(item("t1_roller")),"Page wrap");
+        h.succeed();
+    }
+    @GameTest(template="empty")
+    public static void privateModuleInputs(GameTestHelper h){
+        var menu=module(h,"t1_crusher","t1_smelter","t1_roller","t1_cutter");
+        var c=(Container)h.getBlockEntity(p(2));
+        var dust=new ItemStack(item("iron_dust"));
+        h.assertTrue(!c.canPlaceItem(0,dust)&&c.canPlaceItem(0,new ItemStack(Items.RAW_IRON)),"Private wire line");
+        press(h,2,95,116,113);
+        var rack=h.getBlockEntity(p(2)).saveWithoutMetadata().getCompound("Rack");
+        h.assertTrue(rack.getCompound("Lane0").getInt("SpeedLimit")==50&&c.canPlaceItem(0,dust),"Balance / supplement");
+        h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=90)
+    public static void moduleSelfPowered(GameTestHelper h){
+        var c=place(h,2,"basic_module");
+        var menu=open(h,2,h.makeMockSurvivalPlayer());
+        for(int i=0;i<2;i++)menu.getSlot(4+i).set(new ItemStack(item("t1_combustion_generator")));
+        menu.getSlot(6).set(new ItemStack(item("t1_roller")));
+        h.assertTrue(c.canPlaceItem(0,new ItemStack(Items.COAL)),"Fuel input missing");
+        c.setItem(0,new ItemStack(Items.COAL,2));c.setItem(1,new ItemStack(Items.IRON_INGOT));
+        h.runAtTickTime(10,()->{
+            var be=h.getBlockEntity(p(2));be.load(be.saveWithoutMetadata());
+            h.assertTrue(be.saveWithoutMetadata().getCompound("Rack").getCompound("Lane0").getLong("Prepaid")>0,"No burn credit");
+        });
+        h.runAtTickTime(32,()->{check(h,c,item("iron_plate"),1);h.succeed();});
+    }
+    @GameTest(template="empty",timeoutTicks=560)
+    public static void moduleOrder(GameTestHelper h){
+        var d=plantOrder(h,"t7_module");
+        var pl=h.makeMockSurvivalPlayer();var m=open(h,2,pl);
+        var kinds=java.util.List.of("t1_crusher","t1_smelter","t1_roller","t1_cutter");
+        for(int i=0;i<4;i++)m.getSlot(i+4).set(new ItemStack(item(kinds.get(i))));
+        buttons(h,pl,m,40,40,52);
+        insert(h,3,new ItemStack(Items.RAW_IRON,2));
+        var t=(TerminalMenu)open(h,3,pl);
+        h.assertTrue(offer(t,pl,"mtno:auto/mtno/iron_dust",1)==0,"Private process leaked");
+        book(h,t,pl,"mtno:auto/mtno/iron_wire",10);
+        h.assertTrue(t.plannedCrafts()==2&&used(d,0)==0,"Expected two atomic lots");
+        h.runAtTickTime(23,()->{
+            var be=h.getBlockEntity(p(2));be.load(be.saveWithoutMetadata());
+            h.assertTrue(!m.getSlot(4).mayPickup(pl)&&be.saveWithoutMetadata().getCompound("Order").getDouble("ModuleEnergy")>0,"Unprotected lease");
+        });
+        h.runAtTickTime(480,()->{
+            h.assertTrue(stock(d,item("iron_wire"))==16&&used(d,0)==16,"Order did not return surplus");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=130)
+    public static void feedAllRows(GameTestHelper h){
+        var d=plantOrder(h,"t2_module");
+        var pl=h.makeMockSurvivalPlayer();var menu=open(h,2,pl);
+        menu.getSlot(4).set(new ItemStack(item("t1_roller")));
+        buttons(h,pl,menu,94);
+        menu.getSlot(4).set(new ItemStack(item("t1_smelter")));
+        menu.setCarried(new ItemStack(Items.SAND));buttons(h,pl,menu,16);
+        menu.setCarried(ItemStack.EMPTY);
+        insert(h,3,new ItemStack(Items.IRON_INGOT));insert(h,3,new ItemStack(Items.SAND));
+        buttons(h,pl,menu,40,40,56,56,56);
+        h.runAtTickTime(88,()->{
+            h.assertTrue(stock(d,Items.GLASS)==1&&stock(d,item("iron_plate"))==1&&used(d,0)==2,"Cross-page feed");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void moduleSplit(GameTestHelper h){
+        var menu=poweredModule(h,3,"t1_c1_crusher","t1_c1_crusher");
+        press(h,2,95,104);
+        var c=(Container)h.getBlockEntity(p(2));c.setItem(0,new ItemStack(Items.RAW_IRON,9));
+        h.runAtTickTime(7,()->{
+            var rack=h.getBlockEntity(p(2)).saveWithoutMetadata().getCompound("Rack");
+            h.assertTrue(rack.getCompound("Lane0").getInt("Parallel")==6&&rack.getCompound("Lane1").getInt("Parallel")==3,"2:1 split");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=420)
+    public static void coalPowerLoop(GameTestHelper h){
+        var menu=module(h,"t1_grower","t1_combustion_generator","t1_roller");
+        menu.getSlot(60).set(new ItemStack(item("coal_core")));
+        var c=(Container)h.getBlockEntity(p(2));
+        h.assertTrue(!c.canPlaceItem(0,new ItemStack(Items.COAL)),"Producing coal should make fuel private");
+        h.runAtTickTime(223,()->{
+            h.pullLever(p(1).above());
+            c.setItem(0,new ItemStack(Items.IRON_INGOT));
+        });
+        h.runAtTickTime(289,()->{
+            check(h,c,item("iron_plate"),1);
+            var rack=h.getBlockEntity(p(2)).saveWithoutMetadata().getCompound("Rack");
+            h.assertTrue(rack.getCompound("Lane1").getLong("Prepaid")>0,"Internal coal not burned");
+            h.succeed();
         });
     }
     private static final String WIRE="mtno:process/cutter/iron_wire/iron_plate";

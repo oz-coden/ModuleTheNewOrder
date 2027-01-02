@@ -50,7 +50,7 @@ final class StockLink {
     private Rule recipe(){
         Kind kind=owner.kind();
         if(kind==Kind.GROWER)return Growth.rule(owner.getItem(0));
-        if(kind==Kind.MODULE)return owner.rack.rule(selection&3);
+        if(kind==Kind.MODULE)return owner.rack.rule(Math.floorMod(selection,owner.rack.capacity()));
         if(kind==Kind.SMELTER)return Processes.smelting(owner.getLevel(),new ItemStack(
                 sample!=null?sample:FURNACE[Math.floorMod(selection,FURNACE.length)]));
         var rules=Processes.choices(kind);
@@ -85,7 +85,7 @@ final class StockLink {
             sample=stack.getItem();return true;
         }
         if(busy()||owner.kind()==Kind.GROWER)return false;
-        if(owner.rack!=null){selection=Math.floorMod(selection+delta,4);return true;}
+        if(owner.rack!=null){selection=Math.floorMod(selection+delta,owner.rack.capacity());return true;}
         if(stack.isEmpty()){selection+=delta;sample=null;return true;}
         if(!Processes.usable(stack)||stack.getItem() instanceof CellItem)return false;
         if(owner.kind()==Kind.SMELTER){
@@ -109,7 +109,7 @@ final class StockLink {
         switch(id){
             case NEXT,PREV -> {if(!select(id==NEXT?1:-1,stack))return false;}
             case ORDER_ONLY -> {
-                if(!ProcessOrder.supports(owner.kind())||busy()||!owner.linkIdle())return false;
+                if(!ProcessOrder.supports(owner.kind())||busy()||!owner.linkIdle()||owner.rack!=null&&!owner.rack.canManage())return false;
                 mode=orders()?0:ORDERS;
             }
             case MANAGE -> {
@@ -171,7 +171,7 @@ final class StockLink {
         var graph=new HashMap<Item,Set<Item>>();
         for(Machine m:grid.workers){
             if(!m.link.enabled()||m.link.orders()||m.link.mode==3)continue;
-            for(int row=0;row<(m.rack==null?1:Rack.LANES);row++){
+            for(int row=0;row<(m.rack==null?1:m.rack.capacity());row++){
                 Rule r=m.rack!=null?m.rack.rule(row):m==start?rule:m.link.recipe();
                 if(r==null)continue;
                 for(var in:r.cost().keySet())graph.computeIfAbsent(in,k->new HashSet<>()).add(r.product().getItem());
@@ -273,7 +273,7 @@ final class StockLink {
         int slots=owner.kind().slots();
         for(int i=0;i<slots;i++)if(!owner.getItem(i).isEmpty()){state=1;return false;}
         Rack rack=owner.rack;
-        if(rack!=null&&!rack.supplyReady(selection&3)){state=0;return false;}
+        if(rack!=null&&!rack.supplyReady(Math.floorMod(selection,owner.rack.capacity()))){state=0;return false;}
         var out=rule.product();
         long room=room(g,bank,out);
         Bank local=rack==null?null:new Bank(rack,Medium.ITEM);
@@ -304,6 +304,37 @@ final class StockLink {
         }
         return true;
     }
+    /** With no stock target, feed all external arguments, including mixed
+     * recipes that already have some ingredients in their private bank. */
+    private boolean feedModule(Grid g,Bank bank){
+        var rack=owner.rack;
+        for(int i=0;i<3;i++)if(!owner.getItem(i).isEmpty())return false;
+        var local=new Bank(rack,Medium.ITEM);
+        long space=rack.inputSpace(local);
+        int slot=0;
+        var selected=new HashSet<Item>();
+        for(int j=0;j<rack.capacity()&&slot<3&&space>0;j++){
+            int row=Math.floorMod(selection+j,rack.capacity());
+            var r=rack.rule(row);
+            if(rack.stopped(row)||rack.working(row))continue;
+            if(r!=null&&cyclic(g,owner,r)){state=7;continue;}
+            var cost=r==null?rack.defaultFuel(row):r.cost();
+            for(var e:cost.entrySet()){
+                if(slot==3||space==0)break;
+                var item=e.getKey();
+                if(!selected.add(item)||!owner.canPlaceItem(slot,new ItemStack(item)))continue;
+                long wanted=(long)e.getValue()*rack.copies(row)-local.count(key(item));
+                if(wanted<=0)continue;
+                int n=(int)Math.min(Math.min(space,wanted),Math.min(item.getMaxStackSize(),Math.max(0,bank.count(key(item))-keep)));
+                if(n==0)continue;
+                bank.take(key(item),n);
+                owner.setItem(slot++,new ItemStack(item,n));
+                space-=n;
+            }
+        }
+        if(slot==0&&state!=7)state=4;
+        return slot!=0;
+    }
     /** Optional physical routing. Never scans arbitrary adjacent inventories. */
     void transfer(){
         if(owner.kind().source()){
@@ -327,7 +358,8 @@ final class StockLink {
                 if(n>0){owner.removeItem(Machine.OUT,n);moved=true;}
             }
         }
-        if(mode!=3){
+        if(mode!=3&&owner.rack!=null&&target==0)moved|=feedModule(g,b);
+        else if(mode!=3){
             Rule r=recipe();
             if(r==null||!Bank.allowed(r.product()))state=9;
             else if(r.kind()==Kind.GROWER)state=1;
@@ -344,7 +376,7 @@ final class StockLink {
         if(i==2)return signal;
         if(i==3)return digit;
         if(i<12)return (int)((i<8?target:keep) >>> (16*(i%4)))&65535;
-        if(i==20)return selection&3;
+        if(i==20)return owner.rack==null?0:Math.floorMod(selection,owner.rack.capacity());
         if(i==22)return count&65535;
         if(i==23)return count>>>16;
         if(i==21)return busy()?done?2:1:0;
@@ -356,7 +388,7 @@ final class StockLink {
         if(orders())return 0;
         if(i==12||display==null)display=recipe();
         if(i==12&&display!=null&&display.kind()==Kind.GROWER){
-            var core=owner.rack==null?owner.getItem(0):owner.rack.cores.getItem(selection&3);
+            var core=owner.rack==null?owner.getItem(0):owner.rack.cores.getItem(Math.floorMod(selection,owner.rack.capacity()));
             return Item.getId(core.getItem());
         }
         if(i==13&&display!=null&&display.kind()==Kind.GROWER)return 1;

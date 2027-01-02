@@ -1,6 +1,8 @@
 package com.oz_coden.mtno.forge;
 
 import com.oz_coden.mtno.Kind;
+import com.oz_coden.mtno.ModuleFlow;
+import com.oz_coden.mtno.Scale;
 import com.oz_coden.mtno.Medium;
 import com.oz_coden.mtno.BufferLimit;
 
@@ -14,11 +16,11 @@ import net.minecraft.world.*;
 import net.minecraft.world.item.*;
 import com.oz_coden.mtno.forge.Processes.Rule;
 
-/** One L1 block schedules four independent recipes. The slots contain items,
+/** A single block schedules up to sixteen independent recipes. The slots contain items,
  * never block entities or simulated levels. Only the shared bank trades with
  * the three input ports and one result port on the containing machine. */
 final class Rack extends SimpleContainer {
-    static final int LANES=RackControls.ROWS, BASE=12, DATA=126, BUFFER=65, END=89;
+    static final int LANES=16, ROWS=RackControls.ROWS, BASE=12, DATA=150, BUFFER=65, END=89;
     static final int NEXT=RackControls.NEXT,PREV=RackControls.PREV,ROUTE=RackControls.ROUTE,PAUSE=25,RECOVER=26,CANCEL=27;
     private static final Work ZERO=new Work(BigInteger.ZERO,BigInteger.ONE);
     private static final List<Item> FURNACE=List.of(Items.RAW_IRON,Items.RAW_COPPER,Items.RAW_GOLD,
@@ -28,7 +30,7 @@ final class Rack extends SimpleContainer {
         @Override public int getMaxStackSize(){return 1;}
         @Override public void setChanged(){super.setChanged();Rack.this.setChanged();}
     };
-    final SimpleContainer cards=new SimpleContainer(8){
+    final SimpleContainer cards=new SimpleContainer(2*LANES){
         @Override public int getMaxStackSize(){return 8;}
         @Override public void setChanged(){super.setChanged();Rack.this.setChanged();}
     };
@@ -45,7 +47,12 @@ final class Rack extends SimpleContainer {
         int count=1;
         final int row;
         boolean disabled,fixed,locked,liquid;
-        int active;
+        int active, speedLimit=100, weight=1, priority;
+        boolean supplement;
+        double turn;
+        long prepaid;
+        int remainder;
+        long generation;
         final BufferLimit limit=new BufferLimit();
         long remaining,local;
         Radio.Site target;
@@ -58,10 +65,14 @@ final class Rack extends SimpleContainer {
             count=batch;var d=drive(share);active=d.active();return d;
         }
         Tuning.Drive drive(double fraction){
+            var base=baseDrive(fraction,count);
+            return new Tuning.Drive(base.rate()*speedLimit/100,base.cost(),base.active());
+        }
+        Tuning.Drive baseDrive(double fraction,int parallel){
             var speed=cards.getItem(row*2);
             var eco=cards.getItem(row*2+1);
             return Tuning.select(grade.tier(),speed.getCount(),Upgrade.tier(speed),eco.getCount(),Upgrade.tier(eco),
-                    kind.power,count,!fixed,fraction);
+                    kind.power,parallel,!fixed,fraction);
         }
         Rule rule;
         int selection;
@@ -78,16 +89,20 @@ final class Rack extends SimpleContainer {
             held.clear();product=ItemStack.EMPTY;work=null;xp=0;
         }
     }
+    int capacity(){return owner.grade.tier()*2+2;}
+    // Original slots 4..11 contain cells, 12 is built in. Keep these indices on disk.
+    static int slot(int row){return row<4?row:row+9;}
+    ItemStack device(int row){return getItem(slot(row));}
     Rack(Machine owner){
-        super(BASE+1);
+        super(BASE+1+LANES-4);
         this.owner=owner;
-        for(int i=0;i<4;i++)lanes[i]=new Lane(i);
+        for(int i=0;i<LANES;i++)lanes[i]=new Lane(i);
         // The built-in buffer retains 4,096 SU and is never removable.
         setItem(BASE,new ItemStack(MTNO.item("t3_item_cell")));
     }
     static Kind kindOf(ItemStack s){
         if(s.getItem() instanceof BlockItem b&&b.getBlock() instanceof MachineBlock m
-                &&m.kind!=Kind.MODULE&&!m.kind.source()&&!Packed.has(s))return m.kind;
+                &&m.kind!=Kind.MODULE&&!Packed.has(s))return m.kind;
         return null;
     }
     static boolean fits(int i,ItemStack s){
@@ -108,7 +123,7 @@ final class Rack extends SimpleContainer {
     }
     private void select(Lane l){
         l.rule=null;
-        if(l.kind==null)return;
+        if(l.kind==null||l.kind.source())return;
         if(l.kind==Kind.GROWER){l.rule=Growth.rule(cores.getItem(l.row));return;}
         if(l.kind==Kind.SMELTER){
             if(owner.getLevel()==null)return;
@@ -122,13 +137,13 @@ final class Rack extends SimpleContainer {
         }
     }
     private void sync(){
-        for(int i=0;i<4;i++){
+        for(int i=0;i<LANES;i++){
             var l=lanes[i];
-            Kind kind=kindOf(getItem(i));
-            l.grade=Grade.of(getItem(i));
+            Kind kind=kindOf(device(i));
+            l.grade=Grade.of(device(i));
             if(kind!=l.kind&&!l.busy()){
-                l.fluid.reset();l.liquid=false;l.kind=kind;l.sample=null;l.selection=0;l.locked=false;
-                if(kind!=null&&kind!=Kind.SMELTER&&kind!=Kind.MELTER){
+                l.fluid.reset();l.liquid=false;l.kind=kind;l.generation=0;l.prepaid=0;l.remainder=0;l.turn=0;l.sample=null;l.selection=0;l.locked=false;
+                if(kind!=null&&!kind.source()&&kind!=Kind.SMELTER&&kind!=Kind.MELTER){
                     var options=Processes.choices(kind);
                     for(int j=0;j<options.size();j++){
                         var r=options.get(j);
@@ -152,25 +167,44 @@ final class Rack extends SimpleContainer {
     boolean accepts(ItemStack s){
         if(!Processes.usable(s)||s.serializeNBT().contains("ForgeCaps"))return false;
         sync();
-        return ingredient(s.getItem())||ingredient(MaterialTags.canonical(s));
+        if(external(s.getItem()))return true;
+        Item canonical=MaterialTags.canonical(s);
+        return canonical!=s.getItem()&&external(canonical);
+    }
+    private boolean fuel(Lane l,Item item){
+        if(l.kind==null||!l.kind.burn())return false;
+        var stack=new ItemStack(item);
+        return !stack.hasCraftingRemainingItem()&&Power.fuel(l.kind,stack)>0;
+    }
+    private boolean external(Item item){
+        boolean produced=false,consumed=false;
+        for(var l:lanes){
+            if(l.rule!=null&&!l.liquid&&l.rule.product().is(item))produced=true;
+            if((l.rule!=null&&l.rule.cost().containsKey(item))||fuel(l,item)){
+                if(l.supplement)return true;
+                consumed=true;
+            }
+        }
+        return consumed&&!produced;
     }
     private boolean ingredient(Item item){
-        for(var l:lanes)if(l.rule!=null&&l.rule.cost().containsKey(item))return true;
+        for(var l:lanes)if((l.rule!=null&&l.rule.cost().containsKey(item))||fuel(l,item))return true;
         return false;
     }
-    private boolean loop(Item output,Item current,int visited){
-        for(int i=0;i<4;i++){
+    private boolean loop(Item output,Item current,Set<Item> visited){
+        if(!visited.add(current))return false;
+        for(int i=0;i<LANES;i++){
             Rule r=lanes[i].rule;
-            if(r==null||(visited&(1<<i))!=0||!r.product().is(current))continue;
+            if(r==null||lanes[i].liquid||!r.product().is(current))continue;
             for(Item item:r.cost().keySet())
-                if(item==output||loop(output,item,visited|(1<<i)))return true;
+                if(item==output||loop(output,item,visited))return true;
         }
         return false;
     }
     private boolean cyclic(){
         for(var l:lanes)if(l.rule!=null){
             Item item=l.rule.product().getItem();
-            if(loop(item,item,0))return true;
+            if(loop(item,item,new HashSet<>()))return true;
         }
         return false;
     }
@@ -220,6 +254,13 @@ final class Rack extends SimpleContainer {
         dest.commit();g.controller.factory.delivered(l.product.getItem(),l.remaining);
         owner.award(l.xp*l.count);l.clear();owner.setChanged();
     }
+    Map<Item,Integer> defaultFuel(int row){
+        var l=lanes[row];
+        if(l.prepaid>0)return Map.of();
+        if(l.kind==Kind.FIRE)return Map.of(Items.COAL,1);
+        if(l.kind==Kind.BIO)return Map.of(Items.WHEAT,1);
+        return Map.of();
+    }
     boolean supplyReady(int slot){
         return !paused&&!lanes[slot].disabled&&!cyclic();
     }
@@ -230,27 +271,27 @@ final class Rack extends SimpleContainer {
         return n;
     }
     boolean busy(int slot){
-        return slot<4&&(lanes[slot].trace.blocked()||lanes[slot].busy()||!cores.getItem(slot).isEmpty());
+        return slot<capacity()&&(lanes[slot].trace.blocked()||lanes[slot].busy()||!cores.getItem(slot).isEmpty());
     }
     boolean coreLocked(int row){
         var l=lanes[row];
         return l.locked||l.busy()&&l.complete();
     }
-    boolean button(int id,ItemStack sample){
+    boolean button(int id,ItemStack sample,int offset){
         sync();
         if(id>=BUFFER&&id<END){
-            var l=lanes[(id-BUFFER)%LANES];
+            var l=lanes[offset+(id-BUFFER)%ROWS];
 
-            l.limit.adjust((id-BUFFER)/LANES);
-        }else if(id>=RUN&&id<LOCK+LANES){
-            var l=lanes[(id-RUN)%LANES];
+            l.limit.adjust((id-BUFFER)/ROWS);
+        }else if(id>=RUN&&id<LOCK+ROWS){
+            var l=lanes[offset+(id-RUN)%ROWS];
             if(id<AUTO)l.disabled=!l.disabled;
             else if(id<LOCK)l.fixed=!l.fixed;
             else if(l.kind!=null)l.locked=!l.locked;
             else return false;
         }else if(RackControls.lane(id)>=0){
-            var l=lanes[RackControls.lane(id)];
-            if(l.kind==Kind.GROWER||l.busy()||l.locked||l.kind==null)return false;
+            var l=lanes[offset+RackControls.lane(id)];
+            if(l.kind==null||l.kind.source()||l.kind==Kind.GROWER||l.busy()||l.locked)return false;
             if(l.service()){
                 if(!sample.isEmpty()||l.kind==Kind.HEATER)return false;
                 if(id>=PREV||l.kind==Kind.ELECTROLYZER)l.fluid.nextCap();
@@ -273,7 +314,7 @@ final class Rack extends SimpleContainer {
             }
             select(l);
             if(l.rule==null||l.rule.mode()==2)l.liquid=false;
-        }else if(id==ROUTE)route=(route+1)%6;
+        }else if(id==ROUTE)route=route==0?1:route==capacity()?17:route==17?0:route+1;
         else if(id==PAUSE)paused=!paused;
         else if(id==RECOVER){
             Bank b=new Bank(this,Medium.ITEM);
@@ -306,14 +347,90 @@ final class Rack extends SimpleContainer {
             }
         }
     }
-    // Reservations live in the four lanes. They're derived from actual work, never from a
+    // Reservations live in the lanes. They're derived from actual work, never from a
     // persistent inventory pointer. A virtual batch may exceed a physical stack.
     private long reserved(Lane except,ItemStack product){
         long n=0;
         for(var l:lanes)if(l!=except&&l.busy()&&(product==null||ItemStack.isSameItemSameTags(product,l.product)))n+=l.local;
         return n;
     }
-    private boolean hasServices;
+    private boolean hasServices,hasPlants;
+    // The physical host supplies environmental readings. Never create synthetic worlds.
+    long passive(){
+        if(changed)sync();
+        if(!changed&&!hasPlants)return 0;
+        long sum=0;
+        hasPlants=false;
+        for(var l:lanes)if(l.kind!=null&&l.kind.source()){
+            hasPlants=true;
+            l.generation=0;
+            if(paused||l.disabled||owner.link.managed()||owner.link.orders()||l.kind.fueled())continue;
+            long peak=l.kind==Kind.GENERATOR?(owner.getLevel().hasNeighborSignal(owner.getBlockPos())?
+                    Power.rating(l.kind,l.grade):0):Power.environment(owner,l.kind,l.grade);
+            l.generation=peak*l.speedLimit/100;
+            sum+=l.generation;
+        }
+        return sum;
+    }
+    private long purchase(Lane l,Bank bank,long need){
+        if(l.kind.burn()){
+            for(var key:bank.totals().keySet()){
+                var input=ItemStack.of(key);
+                if(input.hasTag()||!fuel(l,input.getItem()))continue;
+                long per=(long)Power.fuel(l.kind,input)*Scale.fuelMultiplier(l.kind,l.grade.tier());
+                long available=bank.count(key);
+                int weights=l.weight;
+                for(var other:lanes)if(other!=l&&!other.disabled&&other.priority==l.priority&&
+                        other.prepaid==0&&other.generation==0&&fuel(other,input.getItem()))weights+=other.weight;
+                long share=(long)Math.ceil((double)available*l.weight/weights);
+                long count=bank.take(key,Math.min(share,1+(need-1)/per));
+                if(count>0){l.turn+=1.0/l.weight;return count*per;}
+            }
+            if(l.kind==Kind.BIO)return 0;
+        }
+        boolean thermal=l.kind==Kind.THERMAL;
+        var store=Treatment.store(owner,thermal?Medium.HEAT:Medium.FLUID);
+        if(store==null)return 0;
+        if(thermal){
+            int efficiency=9+l.grade.tier();
+            long hu=Math.min(store.count(Bank.ENERGY),(need*20-l.remainder+efficiency-1)/efficiency);
+            long total=hu*efficiency+l.remainder;
+            if(total<20)return 0;
+            store.take(Bank.ENERGY,hu);store.commit();
+            l.remainder=(int)(total%20);
+            return total/20;
+        }
+        var key=l.kind==Kind.XP?Bank.xp():l.kind==Kind.FIRE?
+                Bank.key(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA,1)):Bank.water();
+        long rate=Scale.fluidRate(l.kind,l.grade.tier());
+        long units=store.take(key,1+(need-1)/rate);
+        if(units>0)store.commit();
+        return units*rate;
+    }
+    boolean generating(){
+        if(hasPlants)for(var l:lanes)if(l.generation>0)return true;
+        return false;
+    }
+    long dispatch(double need){
+        if(!hasPlants||paused||blocked||owner.link.managed()||owner.link.orders()||need<=0)return 0;
+        long sent=0;
+        Bank bank=null;
+        for(var l:ordered()){
+            if(l.disabled||!l.kind.fueled())continue;
+            long request=Math.min((long)Math.ceil(need)-sent,Power.rating(l.kind,l.grade)*l.speedLimit/100);
+            if(request<=0)continue;
+            if(l.prepaid<request){
+                if(l.kind.burn()&&bank==null)bank=new Bank(this,Medium.ITEM);
+                l.prepaid+=purchase(l,bank,request-l.prepaid);
+            }
+            l.generation=Math.min(l.prepaid,request);
+            l.prepaid-=l.generation;
+            sent+=l.generation;
+        }
+        if(bank!=null)bank.commit();
+        if(sent>0)owner.setChanged();
+        return sent;
+    }
     private boolean scheduleRetry;
     private long retryAt;
     private void updateCaps(Bank bank){
@@ -446,7 +563,7 @@ final class Rack extends SimpleContainer {
         long budget=Math.min(free,lane.remaining)+released;
         lane.local=Math.min(lane.remaining,Math.min(local,budget));
         if(lane.local==lane.remaining)lane.target=null;
-        lane.work=ZERO;lane.product=out.copy();lane.xp=rule.experience();
+        lane.turn+=1.0/lane.weight;lane.work=ZERO;lane.product=out.copy();lane.xp=rule.experience();
         owner.setChanged();
         return true;
     }
@@ -500,7 +617,7 @@ final class Rack extends SimpleContainer {
         if(!managed)export(bank);
         if(!managed&&!paused&&!blocked&&in>0)ingest(bank);
         power=0;hasServices=false;
-        for(var l:lanes){
+        for(var l:ordered()){
             l.active=0;l.request=0;
             if(l.service()){
                 hasServices=true;
@@ -511,13 +628,38 @@ final class Rack extends SimpleContainer {
                 continue;
             }
             if(l.disabled)continue;
-            if(!managed&&!l.busy()&&!paused&&!blocked&&l.rule!=null&&start(l,bank,powered,l.grade.copies())&&!powered)
+            if(!managed&&!l.busy()&&!paused&&!blocked&&l.rule!=null&&start(l,bank,powered,share(l,bank))&&!powered)
                 power+=l.drive(1).demand();
             if(l.busy()&&!l.complete())power+=l.drive(1).demand();
         }
         snapshot(bank);bank.commit();lastOut=owner.getItem(Machine.OUT).getCount();
         changed=false;
         return power;
+    }
+    private List<Lane> ordered(){
+        var order=new ArrayList<Lane>();
+        for(var l:lanes)if(l.kind!=null)order.add(l);
+        order.sort(Comparator.comparingInt((Lane l)->-l.priority).thenComparingDouble(l->l.turn));
+        return order;
+    }
+    private boolean competitor(Lane l,Lane other){
+        return l!=other&&!other.disabled&&!other.busy()&&other.rule!=null&&other.priority>=l.priority;
+    }
+    private boolean contended(Lane l){
+        for(var other:lanes)if(competitor(l,other)&&!Collections.disjoint(l.rule.cost().keySet(),other.rule.cost().keySet()))return true;
+        return false;
+    }
+    private int share(Lane l,Bank bank){
+        int max=l.grade.copies();
+        if(max==1)return 1;
+        for(var e:l.rule.cost().entrySet()){
+            int weights=l.weight;
+            for(var other:lanes)if(competitor(l,other)&&other.rule.cost().containsKey(e.getKey()))weights+=other.weight;
+            if(weights==l.weight)continue;
+            long available=bank.count(Bank.key(new ItemStack(e.getKey())))/e.getValue();
+            max=(int)Math.min(max,Math.ceil((double)available*l.weight/weights));
+        }
+        return max;
     }
     void invalidate(){changed=true;}
     int idleState(){
@@ -544,7 +686,7 @@ final class Rack extends SimpleContainer {
                 remaining=Tuning.difference(remaining,delta);
                 if(bank==null)bank=new Bank(this,Medium.ITEM);
                 deliver(l,bank);
-                if(owner.link.managed()||l.busy()||paused||blocked||remaining.n().signum()==0||!start(l,bank,true,parallel))break;
+                if(owner.link.managed()||l.busy()||paused||blocked||remaining.n().signum()==0||contended(l)||!start(l,bank,true,parallel))break;
             }
         }
         if(bank!=null){if(!owner.link.managed())export(bank);snapshot(bank);bank.commit();changed=true;}
@@ -590,18 +732,118 @@ final class Rack extends SimpleContainer {
         for(var l:lanes)if(l.busy())refund(l);
         for(int i=0;i<LANES;i++)if(!cores.getItem(i).isEmpty())drop(cores.removeItemNoUpdate(i));
         for(int i=0;i<cards.getContainerSize();i++)if(!cards.getItem(i).isEmpty())drop(cards.removeItemNoUpdate(i));
-        for(int i=0;i<BASE;i++)if(!getItem(i).isEmpty())drop(removeItemNoUpdate(i));
+        for(int i=0;i<getContainerSize();i++)if(i!=BASE&&!getItem(i).isEmpty())drop(removeItemNoUpdate(i));
         new Bank(this,Medium.ITEM).totals().forEach((key,n)->{
             ItemStack s=ItemStack.of(key);
             for(long left=n.longValueExact();left>0;left-=s.getMaxStackSize())drop(s.copyWithCount((int)Math.min(left,s.getMaxStackSize())));
         });
         clearContent();
     }
-    int data(int i){
+    record Contract(com.oz_coden.mtno.JobGraph.Step<CompoundTag> step,int ticks,double energy,float xp){
+        boolean matches(com.oz_coden.mtno.JobGraph.Step<CompoundTag> other){
+            if(!step.outputs().equals(other.outputs()))return false;
+            if(step.inputs().equals(other.inputs()))return true;
+            var normalized=new HashMap<CompoundTag,Integer>();
+            for(var e:other.inputs().entrySet()){
+                var item=ItemStack.of(e.getKey());
+                if(item.isEmpty()||item.hasTag()||e.getKey().contains("ForgeCaps"))return false;
+                normalized.merge(Bank.key(new ItemStack(MaterialTags.canonical(item))),e.getValue(),Math::addExact);
+            }
+            return normalized.equals(step.inputs());
+        }
+    }
+    // Job reservations belong to the controller. A lease contains only the
+    // compiled cost, elapsed work and XP. Never run the private bank in parallel.
+    Contract contract(){
+        if(!owner.link.orders()||paused)return null;
+        sync();
+        var active=new ArrayList<Lane>();
+        for(var l:lanes){
+            if(l.disabled||l.kind==null)continue;
+            if(l.rule==null||l.rule.process()!=null||l.liquid||l.kind==Kind.GROWER||l.kind.refining()
+                    ||l.kind==Kind.MELTER||l.rule.product().hasTag()||l.supplement)return null;
+            active.add(l);
+        }
+        var recipe=ModuleFlow.compile(active.stream().map(this::row).toList()).orElse(null);
+        if(recipe==null)return null;
+        double ticks=0,energy=0;
+        float xp=0;
+        for(int i=0;i<active.size();i++){
+            var l=active.get(i);
+            int n=recipe.runs().get(i);
+            var drive=l.baseDrive(1,1);
+            ticks+=Math.ceil((double)n/l.grade.copies())*l.duration()*100/(drive.rate()*l.speedLimit);
+            energy+=drive.cost()*l.duration()*n;
+            xp+=l.rule.experience()*n;
+        }
+        if(!Double.isFinite(ticks)||ticks>Integer.MAX_VALUE||energy<=0)return null;
+        var inputs=new LinkedHashMap<CompoundTag,Integer>();
+        recipe.inputs().forEach((k,n)->inputs.put(Bank.key(new ItemStack(k)),n));
+        var outputs=Map.of(Bank.key(new ItemStack(recipe.output())),recipe.count());
+        return new Contract(new com.oz_coden.mtno.JobGraph.Step<>(Kind.MODULE,owner.grade.tier(),inputs,outputs),
+                (int)Math.ceil(ticks),energy,xp);
+    }
+    private double operations(Lane l){
+        return l.baseDrive(1,1).rate()*20*l.grade.copies()/Math.max(1,l.duration());
+    }
+    private ModuleFlow.Row<Item> row(Lane l){
+        return new ModuleFlow.Row<>(l.rule.cost(),l.rule.product().getItem(),l.rule.product().getCount(),operations(l));
+    }
+    boolean tune(int id,int offset){
+        sync();
+        if(id==116||id==117){
+            if(id==116&&cyclic())return false;
+            var active=new ArrayList<Lane>();
+            var imports=new HashSet<Item>();
+            for(var l:lanes){
+                if(id==117){l.speedLimit=100;continue;}
+                if(l.disabled||l.rule==null||l.liquid)continue;
+                active.add(l);
+                if(l.supplement)imports.addAll(l.rule.cost().keySet());
+            }
+            int[] limits=ModuleFlow.balance(active.stream().map(this::row).toList(),imports);
+            for(int i=0;i<active.size();i++)active.get(i).speedLimit=limits[i];
+        }else{
+            if(id<96||id>=116)return false;
+            var l=lanes[offset+(id-96)%4];
+            if(l.kind==null)return false;
+            switch((id-96)/4){
+                case 0->l.speedLimit=Math.max(1,l.speedLimit-5);
+                case 1->l.speedLimit=Math.min(100,l.speedLimit+5);
+                case 2->l.weight=l.weight%8+1;
+                case 3->l.priority=(l.priority+1)%4;
+                case 4->l.supplement=!l.supplement;
+            }
+        }
+        setChanged();return true;
+    }
+    int data(int i){return data(i,0);}
+    int data(int i,int offset){
         if(i==0)return route;
         if(i==1)return paused?1:0;
+        if(i>=126){
+            var l=lanes[offset+(i-126)/6];
+            if(l.kind==null)return 0;
+            int field=(i-126)%6;
+            if(field==0)return l.speedLimit|(l.weight<<7)|(l.priority<<11)|(l.supplement?8192:0);
+            if(field==1){
+                int flags=0,k=0;
+                if(l.rule!=null){
+                    for(Item input:l.rule.cost().keySet()){if(external(input))flags|=1<<k;k++;}
+                    if(!ingredient(l.rule.product().getItem()))flags|=8;
+                }
+                return flags;
+            }
+            double value=0;
+            if(!l.disabled){
+                if(l.kind.source())value=field<4?0:l.generation;
+                else if(field<4)value=l.rule==null?0:operations(l)*l.speedLimit/100;
+                else value=l.baseDrive(1,l.grade.copies()).demand()*l.speedLimit/100;
+            }
+            return (Float.floatToIntBits((float)value)>>>((field%2)*16))&65535;
+        }
         if(i>=110){
-            var l=lanes[(i-110)/4];
+            var l=lanes[offset+(i-110)/4];
             return switch((i-110)%4){
                 case 0->l.trace.mode();case 1->l.trace.icon();
                 case 2->l.liquid?9:l.service()?l.fluid.cap()+4*(l.selection&1):l.rule!=null&&l.rule.mode()==2&&l.kind==Kind.MELTER?8:0;
@@ -610,13 +852,13 @@ final class Rack extends SimpleContainer {
         }
         if(i>=58){
             int part=(i-58)%13;
-            var l=lanes[(i-58)/13];
+            var l=lanes[offset+(i-58)/13];
             if(part==0)return l.limit.flags();
             long n=part<=4?l.limit.ceiling:part<=8?l.limit.stored:l.remaining;
             return (int)(n >>> (16*((part-1)%4)))&65535;
         }
         if(i>=54){
-            var l=lanes[i-54];
+            var l=lanes[offset+i-54];
             return (l.disabled?1:0)|(l.fixed?2:0)|(l.locked?4:0)|(l.active<<3);
         }
         if(i>=46){
@@ -636,7 +878,7 @@ final class Rack extends SimpleContainer {
             return cells;
         }
         if(i==5)return blocked?1:0;
-        var l=lanes[(i-6)/10];
+        var l=lanes[offset+(i-6)/10];
         int k=(i-6)%10;
         if(l.service()&&k>=8)return k==8?l.fluid.progress():l.request>0?1:0;
         if(k==8)return !l.busy()?0:Math.min(1000,l.work.n().multiply(BigInteger.valueOf(1000))
@@ -645,25 +887,28 @@ final class Rack extends SimpleContainer {
         if(l.rule==null)return 0;
         if(k==6)return Item.getId(l.rule.product().getItem());
         if(k==7)return l.rule.product().getCount();
-        int offset=k/2;
-        for(var e:l.rule.cost().entrySet())if(offset--==0)return k%2==0?Item.getId(e.getKey()):e.getValue();
+        int index=k/2;
+        for(var e:l.rule.cost().entrySet())if(index--==0)return k%2==0?Item.getId(e.getKey()):e.getValue();
         return 0;
     }
     CompoundTag save(){
         sync();
         CompoundTag t=new CompoundTag();
-        var all=NonNullList.withSize(BASE+1,ItemStack.EMPTY);
-        for(int i=0;i<=BASE;i++)all.set(i,getItem(i));
+        var all=NonNullList.withSize(BASE+1+LANES-4,ItemStack.EMPTY);
+        for(int i=0;i<getContainerSize();i++)all.set(i,getItem(i));
         ContainerHelper.saveAllItems(t,all);
         var seeds=NonNullList.withSize(LANES,ItemStack.EMPTY);
         for(int i=0;i<LANES;i++)seeds.set(i,cores.getItem(i));
         t.put("Cores",ContainerHelper.saveAllItems(new CompoundTag(),seeds));
-        var upgrades=NonNullList.withSize(8,ItemStack.EMPTY);
-        for(int i=0;i<8;i++)upgrades.set(i,cards.getItem(i));
+        var upgrades=NonNullList.withSize(2*LANES,ItemStack.EMPTY);
+        for(int i=0;i<2*LANES;i++)upgrades.set(i,cards.getItem(i));
         t.put("Cards",ContainerHelper.saveAllItems(new CompoundTag(),upgrades));
-        t.putInt("Route",route);t.putBoolean("Paused",paused);
-        for(int i=0;i<4;i++){
+        t.putInt("Rows",capacity());t.putInt("Route",route);t.putBoolean("Paused",paused);
+        for(int i=0;i<LANES;i++){
             Lane l=lanes[i];CompoundTag n=new CompoundTag();
+            n.putInt("SpeedLimit",l.speedLimit);n.putInt("Weight",l.weight);n.putInt("Priority",l.priority);
+            n.putBoolean("Supplement",l.supplement);n.putDouble("Turn",l.turn);
+            n.putLong("Prepaid",l.prepaid);n.putInt("Remainder",l.remainder);
             n.putBoolean("Disabled",l.disabled);n.putBoolean("Fixed",l.fixed);n.putBoolean("Locked",l.locked);
             n.putLong("Quota",l.limit.setting);n.putBoolean("Spill",l.limit.spill);n.putInt("Delivery",l.limit.delivery);
             n.putBoolean("Liquid",l.liquid);
@@ -683,23 +928,27 @@ final class Rack extends SimpleContainer {
     }
     void load(CompoundTag t){
         if(t.isEmpty())return;
-        var all=NonNullList.withSize(BASE+1,ItemStack.EMPTY);
+        var all=NonNullList.withSize(BASE+1+LANES-4,ItemStack.EMPTY);
         ContainerHelper.loadAllItems(t,all);
-        for(int i=0;i<=BASE;i++)setItem(i,all.get(i));
+        for(int i=0;i<getContainerSize();i++)setItem(i,all.get(i));
         var seeds=NonNullList.withSize(LANES,ItemStack.EMPTY);
         ContainerHelper.loadAllItems(t.getCompound("Cores"),seeds);
         for(int i=0;i<LANES;i++)cores.setItem(i,seeds.get(i));
-        var upgrades=NonNullList.withSize(8,ItemStack.EMPTY);
+        var upgrades=NonNullList.withSize(2*LANES,ItemStack.EMPTY);
         ContainerHelper.loadAllItems(t.getCompound("Cards"),upgrades);
-        for(int i=0;i<8;i++)cards.setItem(i,upgrades.get(i));
-        route=t.getInt("Route");paused=t.getBoolean("Paused");
-        for(int i=0;i<4;i++){
-            var l=lanes[i];l.clear();l.kind=kindOf(getItem(i));l.grade=Grade.of(getItem(i));
+        for(int i=0;i<2*LANES;i++)cards.setItem(i,upgrades.get(i));
+        route=t.getInt("Route");if(!t.contains("Rows")&&route==5)route=17;paused=t.getBoolean("Paused");
+        for(int i=0;i<LANES;i++){
+            var l=lanes[i];l.clear();l.kind=kindOf(device(i));l.grade=Grade.of(device(i));
             var n=t.getCompound("Lane"+i);l.selection=n.getInt("Selection");
             l.liquid=l.kind==Kind.MELTER&&n.getBoolean("Liquid");
             l.trace.load(n);l.fluid.load(n);
             l.limit.setting=Math.max(-1,Math.min(BufferLimit.MAX,n.getLong("Quota")));
             l.limit.route(n.contains("Delivery")?n.getInt("Delivery"):n.getBoolean("Spill")?1:0);
+            l.speedLimit=n.contains("SpeedLimit")?Math.max(1,Math.min(100,n.getInt("SpeedLimit"))):100;
+            l.weight=Math.max(1,Math.min(8,n.getInt("Weight")));l.priority=n.getInt("Priority")&3;
+            l.supplement=n.getBoolean("Supplement");l.turn=n.getDouble("Turn");
+            l.prepaid=Math.max(0,n.getLong("Prepaid"));l.remainder=Math.floorMod(n.getInt("Remainder"),20);
             l.disabled=n.getBoolean("Disabled");l.fixed=n.getBoolean("Fixed");l.locked=n.getBoolean("Locked");l.active=0;
             l.sample=n.contains("Sample")?ItemStack.of(n.getCompound("Sample")).getItem():null;
             select(l);

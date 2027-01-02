@@ -73,6 +73,7 @@ final class JobQueue {
                 break;
             }
         }
+        if(step.machine()==Kind.MODULE)worker.award(worker.moduleXp());
         if(step.machine()==Kind.SMELTER){
             var input=ItemStack.of(step.inputs().keySet().iterator().next());
             var recipe=Processes.smelting(worker.getLevel(),input);
@@ -154,7 +155,10 @@ final class JobQueue {
                 int next=j.run.next(m.kind(),m.grade.tier(),step->IndustrialOrders.accepts(m,step));
                 if(next<0)continue;
                 int ticks=m.kind()==Kind.HEATER?j.plan.steps().get(next).outputs().get(TicketPlan.heat()):m.kind().ticks;
-                var ticket=new Order(Radio.Site.of(node),ticks);
+                var contract=m.rack==null?null:m.rack.contract();
+                if(m.rack!=null&&contract==null)continue;
+                var ticket=new Order(Radio.Site.of(node),contract==null?ticks:contract.ticks());
+                if(contract!=null){ticket.moduleEnergy=contract.energy();ticket.moduleXp=contract.xp();}
                 ticket.job=entry.getKey();
                 ticket.lease=UUID.randomUUID();
                 ticket.copies=j.run.assignReady(ticket.lease,next,m.grade.copies());

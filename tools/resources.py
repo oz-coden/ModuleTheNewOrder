@@ -35,6 +35,8 @@ machines={
  'basic_module':('基礎モジュール','controller')}
 blocks={k:v[0] for k,v in machines.items() if k in ('basic_module',)}
 tiers={f't{n}_'+k:(n,k) for n in range(1,8) for k in machines if k not in ('basic_module',)}
+modules={f't{n}_module':n for n in range(2,8)}
+blocks.update({k:f'T{n} モジュール' for k,n in modules.items()})
 blocks.update(water_pump='無限水源ポンプ',heat_exchanger='熱交換器')
 for key,(t,k) in tiers.items():
     blocks[key]=f'T{t} '+machines[k][0]
@@ -526,6 +528,15 @@ for key,jp,en in [
  ('order.jei','JEIの＋ • 在庫は配置、製作は見積もり（Shiftで8回分）','JEI + • place in Stock, quote in Craft (Shift for 8 runs)'),
  ('craft.tip','1回 %s 個・クリックで見積もり・Shiftで8回分','%s per batch • click for quote, Shift for 8 batches')]:
     lang['gui.mtno.'+key]=(jp,en)
+for key,jp,en in [
+ ('flow','生産と配分','Flow'),('balance','自動調整','Balance'),('in','搬入','In'),('out','搬出','Out'),('local','内部','Internal'),
+ ('help0','速度上限 • 左で+5%、右で−5%','Speed cap • left +5%, right −5%'),
+ ('help1','配分比 1〜8 • 同じ優先度で材料を分配','Weight 1–8 • split shared inputs at equal priority'),
+ ('help2','優先度 0〜3 • 大きいほど先に配分','Priority 0–3 • higher goes first'),
+ ('help3','A 自動 • + 中間素材も外から補充可','A Auto • + allow external intermediates'),
+ ('help4','内部で使う素材の搬入を切り替え','Toggle external intermediate supply'),
+ ('help5','全ページの加工速度を自動調整 / 100%に戻す','Balance all item rows / reset all caps')]:
+    lang['gui.mtno.rack.'+key]=(jp,en)
 for i,locale in enumerate(['ja_jp','en_us']):
     put(assets+'lang/'+locale,{k:v[i] for k,v in lang.items()})
 for k in items:
@@ -534,12 +545,13 @@ for k in blocks:
     model='mtno:block/'+k
     put(assets+'models/item/'+k,dict(parent=model))
     variants={}
-    if k in machines or k in tiers or k in compressed:
+    if k in machines or k in tiers or k in compressed or k in modules:
         plain,c=compressed.get(k,(k,0))
         skin=(f't{tiers[plain][0]}_' if plain in tiers else '')+(f'c{c}_' if c else '')
+        if k in modules:skin=f't{modules[k]}_'
         for state,suffix in [('true','_on'),('false','')]:
             put(assets+'models/block/'+k+suffix,dict(parent='minecraft:block/orientable',textures={
-                'top':'mtno:block/'+skin+'top','side':'mtno:block/'+skin+'side','front':model+suffix}))
+                'top':'mtno:block/'+skin+'top','side':'mtno:block/'+skin+'side','front':('mtno:block/basic_module' if k in modules else model)+suffix}))
             for i,d in enumerate(('north','east','south','west')):
                 variants['facing='+d+',lit='+state]=dict(model=model+suffix,y=i*90)
     elif k.endswith('_ore'):
