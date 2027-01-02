@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工場ガイド | ModuleTheNewOrder</title>
+<meta name="description" content="MTNOの工場づくりを初回の発電からT7まで案内します。機械図鑑・成長コアの検索・発注数の試算も利用できます。">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a1320;color:#edf6ff;font:16px/1.8 system-ui,"Yu Gothic",sans-serif}
+main,footer{margin:auto;width:min(92%,960px)}
+.intro{background:linear-gradient(115deg,#122942,#102238cc),repeating-linear-gradient(90deg,transparent 0 31px,#5893bc55 31px 32px),repeating-linear-gradient(0deg,transparent 0 31px,#5893bc55 31px 32px);border-bottom:1px solid #294461}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:auto;width:min(92%,960px);padding:clamp(32px,6vw,68px) 0}
+h1{font-size:clamp(28px,5.4vw,50px);line-height:1.25;letter-spacing:-.04em;margin:10px 0 14px;overflow-wrap:anywhere}
+p{margin:.4rem 0;color:#bfd1e2}small{color:#82dfce;letter-spacing:.09em;font-weight:bold}img{image-rendering:pixelated;width:48px;vertical-align:middle}
+.line{display:flex;align-items:center;gap:10px;color:#68b6df;font-size:22px}
+.line img{width:clamp(48px,5vw,70px)}
+a{color:#8ed7ff;text-underline-offset:4px}a:hover{color:#fff}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:30px auto}
+.cards a{display:grid;grid-template-columns:52px 1fr;align-items:start;gap:14px;background:#112236;border:1px solid #2b455f;border-radius:14px;padding:24px;text-decoration:none;color:#f0f7ff}
+.cards a:is(:hover,:focus-visible){background:#153049;border-color:#71c8f4}
+strong{display:block;font-size:20px}strong:after{content:" ↗";color:#71c8f4}
+.cards span span{display:block;color:#bbcedf;margin-top:4px;font-size:15px}
+h2{font-size:22px;margin:0 0 10px}h3{font-size:17px;margin:18px 0 0}
+.links{display:flex;gap:8px;flex-wrap:wrap}.links a{background:#192f44;border-radius:6px;padding:4px 12px;text-decoration:none}
+details,footer{border-top:1px solid #294461;margin-top:28px;padding:24px 0}
+summary{cursor:pointer;font-weight:bold;color:#82dfce}
+footer{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;margin-top:0}
+@media(max-width:810px){.line{display:none}.cards{grid-template-columns:1fr;gap:12px}.cards a{padding:18px 14px;gap:10px}}
+</style></head><body>
+<div class="intro"><div class="hero"><div>
+<small>FORGE 1.20.1　/　0.1.0-alpha.27</small>
+<h1>Module<wbr>The<wbr>New<wbr>Order</h1>
+<p>レバーひとつで始める工場づくり。<br>最初の発電から、倉庫に注文を出す自動生産まで。</p></div>
+<div class="line" aria-hidden="true">{{item/iron_plate}} → {{block/t1_cutter_on}} → {{item/iron_wire}}</div>
+</div></div>
+<main>
+<div class="cards">
+<a href="roadmap.html">{{block/t1_signal_generator_on}}<span><strong>進行ロードマップ</strong><span>まずはここから。10段階のチェックリストで、T7組立機までの材料と作り方を確認。</span></span></a>
+<a href="guide.html">{{item/basic_circuit}}<span><strong>操作ガイド</strong><span>機械の配置、搬出面、セルの使い分け、モジュールの設定を図とレシピで解説。</span></span></a>
+<a href="machines.html">{{block/t1_crusher_on}}<span><strong>機械図鑑</strong><span>素材や設備の名前から加工先を検索。消費電力や倉庫連携、発注への対応も一覧で確認。</span></span></a>
+<a href="orders.html">{{item/iron_wire}}<span><strong>数量試算</strong><span>鉄線を10本注文すると何本できる？　在庫と希望数を変えて、必要な材料と余りを計算。</span></span></a>
+</div>
+<h2>工場で困ったら</h2>
+<div class="links"><a href="guide.html#book">作業台のレシピ</a><a href="guide.html#phase105">技術ツリー</a><a href="guide.html#phase104">鉱石を5倍にする</a><a href="guide.html#phase107">倉庫と素材互換</a><a href="guide.html#orders27">注文の取消と再開</a></div>
+<details id="next"><summary>開発メモ　Phase 11.4 の設計案（未実装）</summary>
+<p>現在の数量発注を、流体・気体・熱を使う加工まで広げる計画です。以下は標準レシピを使った仕様案です。</p>
+<h3>鉄粉50個を5倍化ルートで注文する場合</h3>
+<p>試薬と中間品の在庫がゼロなら、鉄の原石10個と水3,500 mB、熱640 HUが必要です。加工用の電力は別途供給します。水2,500 mBで原石を洗浄し、残り1,000 mBを蒸留。電解分離でできる酸素500 mBと水素1,000 mBを酸化・還元に使い切ります。</p>
+<p>鉄粉5個なら水1,250 mBと熱640 HUを使い、酸素450 mBと水素900 mBが余ります。両方の余りを同じ注文で使い回し、残量を倉庫に戻します。酸素・水素の在庫が足りていれば蒸留も電解も省きます。</p>
+<h3>予約と中断</h3>
+<p>発注時に現物の材料と熱をまとめて確保します。無限水源セルの対象は通常の水だけです。成長機の将来の収穫や発電・発熱の見込みは数えません。遠心分離の副産物は機械ごとの端数で変わるため、生成が確定してから加算します。</p>
+<p>納品先が満杯なら注文内に保留し、空きができたら再開。取消時は未使用分と加工済みの全出力を返します。再起動後も同じ工程を二重に納品しないことをテストします。</p>
+</details>
+</main><footer><a href="https://github.com/oz-coden/ModuleTheNewOrder">GitHub</a><a href="https://github.com/oz-coden/ModuleTheNewOrder/blob/main/TESTS.md">動作確認記録</a></footer>
+</body></html>

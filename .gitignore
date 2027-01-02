@@ -1,0 +1,14 @@
+.gradle/
+build/
+run/
+out/
+.idea/
+*.iml
+__pycache__/
+*.pyc
+/src/main/resources/assets/
+/src/main/resources/data/*
+!/src/main/resources/data/mtno/
+/src/main/resources/data/mtno/*
+!/src/main/resources/data/mtno/functions/
+/docs/MTNO-*.html

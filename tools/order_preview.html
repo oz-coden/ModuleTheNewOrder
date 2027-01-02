@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MTNO • 数量指定の試算</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1720;color:#e8f1f7;font:15px/1.65 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1010px;margin:auto;padding:clamp(12px,4vw,42px)}header{display:flex;gap:12px;align-items:center;letter-spacing:.12em;color:#93cbd6;font:600 13px monospace}header:after{content:"";height:1px;background:#365365;flex:1}
+h1{font-size:clamp(24px,5vw,34px);margin:20px 0 4px}p{color:#b1c7d5;margin:0 0 14px}h2{font-size:17px;margin:0 0 12px}img{image-rendering:pixelated;width:26px;height:26px;vertical-align:middle;margin-right:7px}
+button,input{font:inherit;color:inherit;background:#0c1c27;border:1px solid #415f72;padding:7px 10px;border-radius:6px}button{cursor:pointer}button:hover,input:focus,button:focus-visible{outline:2px solid #7bdbff}button[aria-pressed=true]{background:#10453e;color:#abffec;border-color:#61cdbb}
+nav{display:flex;flex-wrap:wrap;gap:7px;margin:20px 0}nav button{flex:1 0 120px;white-space:nowrap}section{background:#132836;border:1px solid #2b4658;border-radius:12px;padding:clamp(12px,2.7vw,24px);min-width:0}
+.layout{display:grid;grid-template-columns:2fr 3fr;align-items:start;gap:14px}
+label,.line,.split{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0}
+label,.line{border-bottom:1px solid #2b4555}input{max-width:42%;width:110px;text-align:right}small,.dim{font-size:13px;color:#a1bdce}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 4px}.head h2{margin:0}.head button,.split button{font-size:13px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.summary div{padding:12px;background:#091b26;border-radius:7px}.summary b{display:block;font-size:clamp(16px,3vw,24px);overflow-wrap:anywhere}
+.green{color:#7ce6c5}.warn{color:#ffd28c}#status{font-size:19px;font-weight:bold}.line strong{white-space:nowrap}#balance{margin:12px 0 18px}#steps{margin-bottom:20px}.line>span{min-width:0;overflow-wrap:anywhere}.line small{display:block;padding-top:4px}
+details{padding:15px 0;border-bottom:1px solid #294454}summary{cursor:pointer;font-weight:bold}details p{margin:9px 0 0}footer{margin-top:20px}#supply{background:#164944;border-color:#3c8376}
+@media(max-width:680px){.layout{display:flex;flex-direction:column}section{width:100%}.summary div{padding:7px}.summary{gap:5px}.line{font-size:14px}nav button{font-size:14px}}
+</style>
+<main>
+<header>MTNO　/　PHASE 11　•　PREVIEW</header>
+<h1>新しく何個作る？</h1>
+<p>発注数と倉庫の在庫を書き換えて、材料・加工回数・余りを確認できます。これは試算用の画面です。ゲーム内の倉庫には接続しません。</p>
+<nav id="tabs" aria-label="発注する品"></nav>
+<div class="layout">
+<section><h2>01　発注と在庫</h2>
+<label>新しく作る個数<input type="number" id="qty" min="1" max="999999" value="10"></label>
+<div class="head"><h2>倉庫にあるもの</h2><button id="clear">全てゼロ</button></div>
+<small>予約済みの材料を除いた現在庫</small>
+<div id="stock"></div><div class="split"><button id="reset">例に戻す</button><button id="supply">不足分を足す</button></div>
+<small>「不足分を足す」は試算上の在庫だけを変更します。</small>
+</section>
+<section><h2>02　見積もり</h2>
+<div aria-live="polite"><div id="status"></div>
+<div class="summary"><div><small>発注</small><b id="order"></b></div><div><small>生産</small><b class="green" id="made"></b></div><div><small>余り</small><b id="extra"></b></div></div>
+<p id="balance"></p></div>
+<div id="gaps"></div>
+<h2>加工の順番</h2><div id="steps"></div>
+<h2>倉庫から使う材料</h2><div id="take"></div>
+</section></div>
+<footer><h2>Phase 11 の仕様と範囲</h2>
+<details open><summary>発注数と在庫目標</summary><p>単発発注の数量は新規に生産する個数です。完成品が倉庫にあっても差し引きません。最後の工程は端数を切り上げて、余りも倉庫に入れます。中間部品は在庫を先に使い、複数の工程で必要ならまとめて計算します。在庫目標は従来の工場管理が受け持ちます。</p></details>
+<details open><summary>材料が足りない場合</summary><p>発注時点でそろう材料だけを使います。成長機の予想収穫量、外部からの入荷予定、他の注文の仕掛品は加えません。不足するときは何も引き当てず、補充後に再発注します。例えば鉄板が1枚あれば、鉄線10本に追加で必要な鉄インゴットは2個です。</p></details>
+<details><summary>ゲーム内で注文を確定した後</summary><p>確定時に在庫と設備を再確認し、注文全体に必要な材料をまとめて確保します。機械が使用中なら材料を確保したまま空きを待ちます。稼働中の注文は電力不足で減速し、断線や満杯で停止します。取消時は未使用材料と完成した品を返し、すでに加工した品を原料に戻す処理は行いません。</p></details>
+<details><summary>この試算で分かること</summary><p>標準レシピでの材料の過不足を確認できます。T1の粉砕・圧延・切断・組立が対象で、インゴットやブルーストーンダストは在庫から使います。設備の空き、電力、収納容量、流体、別レシピは計算に含みません。alpha.27のゲーム内では「製作」から個数を入力し、実際の倉庫を使って見積もります。この試算の数量範囲とゲーム内の発注上限は異なります。</p></details>
+</footer></main>
+<script>
+const {examples,names,routes,pics}=__DATA__;
+const el=k=>document.getElementById(k), nameOf=k=>(pics[k]||'')+names[k], fmt=v=>v.toLocaleString('ja-JP');
+const count=(x,min=0)=>Math.min(999999,Math.max(min,Math.floor(+x.value||0)));
+let current,order,gaps;
+function defaults(){
+ el('qty').value=current==='iron_wire'?10:3;
+ const initial={iron_wire:6,iron_plate:1,iron_ingot:2,motor:0,copper_ingot:2,redstone:1,glass:1,lead_ingot:1,tin_ingot:1,coal:1};
+ for(let k of order)el('s-'+k).value=initial[k]||0;
+ render();
+}
+function choose(k){
+ current=k;const seen=new Set();order=[];
+ function walk(x){if(seen.has(x))return;seen.add(x);for(const f of Object.keys(routes[x]?.inputs||{}))walk(f);order.push(x)}
+ walk(k);order.reverse();
+ el('stock').innerHTML=order.map(x=>'<label><span>'+nameOf(x)+'</span><input id="s-'+x+'" type="number" min="0" max="999999" value="0"></label>').join('');
+ for(let b of el('tabs').children)b.setAttribute('aria-pressed',b.dataset.k===k);
+ defaults();
+}
+function row(k,v,info=''){return '<div class="line"><span>'+nameOf(k)+(info?'<small>'+info+'</small>':'')+'</span><strong>'+v+'</strong></div>'}
+function render(){
+ const n=count(el('qty'),1),need={[current]:n},steps=[],taken=[];gaps={};
+ let made=0;
+ for(let k of order){
+  let remaining=need[k]||0;
+  const used=k===current?0:Math.min(remaining,count(el('s-'+k)));
+  if(used)taken.push(row(k,'× '+fmt(used)));
+  remaining-=used;
+  if(!remaining)continue;
+  const r=routes[k];if(!r){gaps[k]=remaining;continue}
+  const runs=Math.ceil(remaining/r.n),output=runs*r.n;
+  if(k===current)made=output;
+  for(let [f,a] of Object.entries(r.inputs))need[f]=(need[f]||0)+runs*a;
+  steps.unshift(row(k,'× '+fmt(output),names[r.kind]+' ・ '+fmt(runs)+'回'+(output>remaining?' ・ 余り '+fmt(output-remaining):'')));
+ }
+ const ok=!Object.keys(gaps).length;
+ el('status').textContent=ok?'材料がそろっています':'材料不足 ・ 発注できません';
+ el('status').className=ok?'green':'warn';
+ el('order').textContent=fmt(n);el('made').textContent=fmt(made);el('extra').textContent=fmt(made-n);
+ const before=count(el('s-'+current));
+ el('balance').textContent=names[current]+'の在庫　'+fmt(before)+' ＋ '+fmt(made)+' → '+fmt(before+made)+' 個'+(ok?'':'（補充後の試算）');
+ el('gaps').innerHTML=ok?'':'<h2 class="warn">足りない材料</h2>'+Object.entries(gaps).map(([k,v])=>row(k,'あと '+fmt(v))).join('')+'<p>在庫は確保しません。補充後に再発注してください。</p>';
+ el('steps').innerHTML=steps.join('');el('take').innerHTML=taken.join('')||'<small>使用できる材料がありません。</small>';
+ el('supply').disabled=ok;el('supply').style.opacity=ok?0.45:1;
+}
+for(let k of examples){const b=document.createElement('button');b.dataset.k=k;b.innerHTML=nameOf(k);b.onclick=()=>choose(k);el('tabs').append(b)}
+for(let x of [el('qty'),el('stock')]){x.oninput=render;x.onchange=e=>{e.target.value=count(e.target,e.target===el('qty')?1:0);render()}}
+el('clear').onclick=()=>{for(let k of order)el('s-'+k).value=0;render()};
+el('supply').onclick=()=>{for(let [k,v] of Object.entries(gaps)){let f=el('s-'+k);f.value=count(f)+v}render()};
+el('reset').onclick=defaults;choose(examples[0]);
+</script></html>
