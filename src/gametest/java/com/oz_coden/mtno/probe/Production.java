@@ -4247,4 +4247,175 @@ public class Production {
         h.assertTrue(stock(d,Items.BUCKET)==1&&used(d,1)==3000,"Legacy conversion applied twice");
         h.succeed();
     }
+
+    private static final String AUTO_DUST="mtno:auto/mtno/iron_dust";
+    private static AbstractContainerMenu chemistry(GameTestHelper h,String machine,String... cells){
+        power(h,1);place(h,2,machine);put(h,3,"controller");put(h,4,"unified_cable");
+        return drive(h,5,cells);
+    }
+    private static void only(GameTestHelper h,BlockPos pos,String machine){
+        near(h,pos,machine);
+        var pl=h.makeMockSurvivalPlayer();var at=h.absolutePos(pos);
+        pl.setPos(at.getX()+.5,at.getY()+1,at.getZ()+.5);
+        var menu=((MenuProvider)h.getBlockEntity(pos)).createMenu(1,pl.getInventory(),pl);
+        h.assertTrue(menu.clickMenuButton(pl,52),"Order mode "+machine);
+    }
+    @GameTest(template="empty",timeoutTicks=480)
+    public static void industrialChain(GameTestHelper h){
+        var d=chemistry(h,"t1_washer","item","fluid");
+        near(h,p(3).north(),"t1_centrifuge");near(h,p(3).south(),"t1_chemical_reactor");
+        only(h,p(3).above(),"t1_distiller");only(h,p(4).north(),"t1_electrolyzer");
+        only(h,p(4).south(),"t1_resistive_heater");
+        var f=fluid(h,4);f.fill(water(1250),EXECUTE);
+        insert(h,3,new ItemStack(Items.RAW_IRON));
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,AUTO_DUST,5);
+        h.assertTrue(t.plannedCrafts()==7&&used(d,0)==0&&used(d,1)==0,"Expected seven reserved stages");
+        h.runAtTickTime(123,()->{
+            for(var pos:new BlockPos[]{p(3),p(3).above(),p(4).north(),p(4).south()}){
+                var be=h.getBlockEntity(pos);be.load(be.saveWithoutMetadata());
+            }
+        });
+        h.runAtTickTime(387,()->{
+            h.assertTrue(stock(d,item("iron_dust"))==5&&stored(f,"oxygen")==450&&stored(f,"hydrogen")==900
+                    &&used(d,1)==1350,"Lost co-product or an extra electrolysis "+used(d,0)+" / "+used(d,1));
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=155)
+    public static void directGas(GameTestHelper h){
+        var d=chemistry(h,"t1_electrolyzer","unified");
+        press(h,2,52);
+        var f=fluid(h,4);f.fill(chem("distilled_water",2000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"mtno:fluid/oxygen",249);
+        h.assertTrue(stored(f,"distilled_water")==1000,"Wrong gas reservation");
+        h.runAtTickTime(106,()->{
+            h.assertTrue(stored(f,"oxygen")==500&&stored(f,"hydrogen")==1000&&shared(d,"FLUID")==2500,"Gas rounding "+d.getSlot(0).getItem().serializeNBT());
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=140)
+    public static void steamAutoMode(GameTestHelper h){
+        var d=chemistry(h,"t1_distiller","unified");
+        seedHeat(d,0,640,true);var f=fluid(h,4);f.fill(water(1000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        h.assertTrue(offer(t,pl,"mtno:fluid/steam",1000)==0,"Normal mode changed");
+        press(h,2,52);
+        book(h,t,pl,"mtno:fluid/steam",1000);
+        h.assertTrue(shared(d,"HEAT")==0&&shared(d,"FLUID")==0,"Not atomically reserved");
+        h.runAtTickTime(104,()->{
+            h.assertTrue(stored(f,"steam")==1000&&h.getBlockEntity(p(2)).saveWithoutMetadata().getInt("Mode")==0,"Steam mode changed "+d.getSlot(0).getItem().serializeNBT());
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=180)
+    public static void alloyOrder(GameTestHelper h){
+        var d=chemistry(h,"t1_melter","item","heat","fluid");
+        insert(h,3,new ItemStack(Items.COPPER_INGOT,3));insert(h,3,new ItemStack(item("tin_ingot")));
+        seedHeat(d,1,640,false);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        h.assertTrue(offer(t,pl,"mtno:fluid/molten_bronze",500)==0,"Ignored solid mold");
+        press(h,2,30,30,30,30);
+        book(h,t,pl,"mtno:fluid/molten_bronze",500);
+        h.runAtTickTime(118,()->{
+            h.assertTrue(stored(fluid(h,4),"molten_bronze")==576&&used(d,0)==0&&used(d,1)==0,"Molten alloy yield");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=180)
+    public static void furnaceOrder(GameTestHelper h){
+        var d=plantOrder(h,"t1_smelter");near(h,p(3).north(),"t1_crusher");
+        insert(h,3,new ItemStack(Items.RAW_IRON));
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"mtno:auto/minecraft/iron_ingot",2);
+        h.runAtTickTime(150,()->{
+            h.assertTrue(stock(d,Items.IRON_INGOT)==2,"Did not refine before smelting");h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=220)
+    public static void orderTrace(GameTestHelper h){
+        var d=plantOrder(h,"t1_c2_centrifuge");
+        insert(h,3,new ItemStack(item("washed_iron"),20));
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"mtno:auto/mtno/concentrate_iron",20);
+        h.runAtTickTime(194,()->{
+            h.assertTrue(stock(d,item("concentrate_iron"))==20&&stock(d,item("nickel_dust"))==1,"Missing trace");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void sharedGasCapacity(GameTestHelper h){
+        var d=chemistry(h,"t1_electrolyzer","unified");press(h,2,52);
+        var f=fluid(h,4);f.fill(chem("distilled_water",1000),EXECUTE);f.fill(water(4095000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        h.assertTrue(offer(t,pl,"mtno:fluid/oxygen",1)==0&&shared(d,"FLUID")==4096000,"Shared space overcommit");
+        f.drain(water(500),EXECUTE);book(h,t,pl,"mtno:fluid/oxygen",1);
+        t.execute(pl,TerminalMenu.CANCEL_JOB,0,0,t.jobId(0));
+        h.assertTrue(stored(f,"distilled_water")==1000&&shared(d,"FLUID")==4095500,"Mixed storage refund");
+        h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=320)
+    public static void industrialBucket(GameTestHelper h){
+        var d=plantOrder(h,"t1_smelter");near(h,p(3).north(),"t1_crusher");near(h,p(3).south(),"t1_assembler");
+        insert(h,3,new ItemStack(Items.RAW_IRON,2));
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"minecraft:bucket",1);
+        h.runAtTickTime(276,()->{
+            h.assertTrue(stock(d,Items.BUCKET)==1&&stock(d,item("iron_dust"))==1,"Bucket or spare missing");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void gasBackpressure(GameTestHelper h){
+        power(h,3);place(h,2,"t1_electrolyzer");put(h,3,"controller");put(h,4,"unified_cable");
+        var d=drive(h,5,"unified");press(h,2,52);
+        var f=fluid(h,4);f.fill(chem("distilled_water",1000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"mtno:fluid/hydrogen",-1);
+        h.runAtTickTime(108,()->{
+            h.assertTrue(shared(d,"POWER")==131072&&shared(d,"FLUID")==0,"Expected full power buffer "+shared(d,"POWER"));
+            var controller=h.getBlockEntity(p(3));controller.load(controller.saveWithoutMetadata());
+            d.getSlot(1).set(new ItemStack(item("t1_fluid_cell")));
+        });
+        h.runAtTickTime(137,()->{
+            h.assertTrue(stored(f,"oxygen")==500&&stored(f,"hydrogen")==1000&&used(d,1)==1500,"Blocked delivery after reload");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty",timeoutTicks=150)
+    public static void powerQuota(GameTestHelper h){
+        power(h,3);place(h,2,"t1_electrolyzer");put(h,3,"controller");put(h,4,"unified_cable");
+        var d=drive(h,5,"unified");press(h,2,52);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        for(int i=0;i<3;i++)t.execute(pl,TerminalMenu.CAP_DOWN_FAST,1,0,"");
+        var controller=h.getBlockEntity(p(3));controller.load(controller.saveWithoutMetadata());
+        var f=fluid(h,4);f.fill(chem("distilled_water",1000),EXECUTE);
+        book(h,t,pl,"mtno:fluid/hydrogen",-1);
+        h.runAtTickTime(115,()->{
+            h.assertTrue(shared(d,"POWER")==32768&&stored(f,"oxygen")==500&&stored(f,"hydrogen")==1000,
+                "Power cap did not leave space for gas "+d.getSlot(0).getItem().serializeNBT());
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void fluidQuota(GameTestHelper h){
+        var d=chemistry(h,"t1_electrolyzer","unified","unified");press(h,2,52);
+        var f=fluid(h,4);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        for(int i=0;i<3;i++)t.execute(pl,TerminalMenu.CAP_DOWN_FAST,2,0,"");
+        f.fill(chem("distilled_water",1000),EXECUTE);
+        h.assertTrue(f.fill(water(3000000),EXECUTE)==2047000,"Aggregate cap");
+        h.assertTrue(offer(t,pl,"mtno:fluid/oxygen",1)==0,"Delivery bypassed cap");
+        t.execute(pl,TerminalMenu.CAP_DOWN,2,0,"");
+        h.assertTrue(f.fill(water(1),EXECUTE)==0&&f.drain(water(2047000),SIMULATE).getAmount()==2047000,"Lowering cap lost contents");
+        for(int i=0;i<5;i++)t.execute(pl,TerminalMenu.CAP_DOWN_FAST,2,0,"");
+        d.getSlot(2).set(new ItemStack(item("t1_fluid_cell")));
+        h.assertTrue(f.fill(water(3000000),EXECUTE)==1024000,"Dedicated cell was capped");
+        h.assertTrue(f.drain(water(3071000),EXECUTE).getAmount()==3071000,"Blocked withdrawal");
+        h.assertTrue(f.fill(water(2000000),EXECUTE)==1024000,"Exceeded zero shared cap");
+        t.execute(pl,TerminalMenu.CAP_UP,2,0,"");
+        h.assertTrue(f.fill(water(500000),EXECUTE)==408600,"5% quota did not account for remaining stock");
+        h.succeed();
+    }
 }

@@ -18,6 +18,10 @@ final class CraftPlan {
     private final TerminalMenu menu;
     private final BucketSupply buckets;
     private final Machine worker;
+    private final Grid grid;
+    private IndustrialOrders industrial;
+    private int supplements;
+    private Map<CompoundTag,Integer> reserved;
     private final Map<Item,List<Item>> aliases=new HashMap<>();
     private final Map<Item,Long> stock=new LinkedHashMap<>();
     private final Map<Item,CompoundTag> keys=new HashMap<>();
@@ -66,7 +70,7 @@ final class CraftPlan {
         }
     }
     CraftPlan(Level level,TerminalMenu menu,Bank bank,Grid grid,Machine worker){
-        this.worker=worker;
+        this.worker=worker;this.grid=grid;
         if(worker==null)for(var m:grid.workers)if(ProcessOrder.supports(m.kind())&&grid.exclusive(m))
             grades.merge(m.kind(),m.grade.tier(),Math::max);
         buckets=new BucketSupply(grid);
@@ -199,7 +203,36 @@ final class CraftPlan {
             }
         }
         options.sort(Comparator.comparingInt(o->missing(s,o.make)));
+        // A missing part may require a fluid, heat or a furnace. Collect
+        // deficits for the whole craft so one batch can cover multiple slots.
+        if(worker==null&&grades.keySet().stream().anyMatch(k->k.refining()||k==Kind.SMELTER||k==Kind.MELTER)){
+            if(industrial==null)industrial=new IndustrialOrders(grid,level);
+            for(Item item:need.choices)if(!f.path.contains(item)&&industrial.provides(item))
+                options.add(0,new Option(item,null,false));
+        }
         return options;
+    }
+    private boolean fund(State state){
+        var claim=new LinkedHashMap<CompoundTag,Integer>();
+        var needs=new LinkedHashMap<CompoundTag,Integer>();
+        state.used.forEach((item,n)->{
+            int owned=(int)Math.min(stock.getOrDefault(item,0L),n);
+            if(owned>0)claim.put(keys.get(item),owned);
+            if(n>owned)needs.put(Bank.key(new ItemStack(item)),n-owned);
+        });
+        TicketPlan.add(claim,TicketPlan.liquid(Items.WATER_BUCKET),1000*state.water);
+        TicketPlan.add(claim,TicketPlan.liquid(Items.LAVA_BUCKET),1000*state.lava);
+        if(!needs.isEmpty()){
+            if(++supplements>32){limited=true;return false;}
+            Set<CompoundTag> ancestors=new HashSet<>();
+            for(var step:state.trace)ancestors.addAll(step.outputs().keySet());
+            var pre=industrial.supply(needs,claim,ancestors);
+            if(pre==null)return false;
+            if(pre.steps().size()+state.trace.size()>TicketPlan.MAX_STEPS){limited=true;return false;}
+            state.trace.addAll(0,pre.steps());
+            reserved=pre.claim();
+        }else reserved=claim;
+        return true;
     }
     private int missing(State s,CraftingRecipe recipe){
         int n=0;
@@ -218,7 +251,10 @@ final class CraftPlan {
             State s=pending.pop();
             while(++steps<=MAX_STEPS){
                 if(s.frame==null){
-                    if(s.remaining==0)return s;
+                    if(s.remaining==0){
+                        if(worker!=null||fund(s))return s;
+                        break;
+                    }
                     s.frame=first;
                 }
                 if(s.frame.next==s.frame.layout.size()){
@@ -246,7 +282,11 @@ final class CraftPlan {
         return null;
     }
     private boolean canUse(CraftingRecipe recipe){
-        return recipe instanceof ProcessOrder p?supports(p.rule.kind(),p.tier):supports(Kind.ASSEMBLER,1);
+        if(!(recipe instanceof ProcessOrder p))return supports(Kind.ASSEMBLER,1);
+        if(!supports(p.rule.kind(),p.tier))return false;
+        return p.rule.kind()!=Kind.CUTTER||grid.workers.stream().anyMatch(m->m.kind()==Kind.CUTTER&&grid.exclusive(m)
+                &&(m.link.orders()||m.mode==p.rule.mode()));
+
     }
     TicketPlan quote(CraftingRecipe recipe,int quantity,Grid grid){
         var result=recipe.getResultItem(level.registryAccess());
@@ -265,14 +305,11 @@ final class CraftPlan {
             }
             return null;
         }
-        Map<CompoundTag,Integer> claim=new LinkedHashMap<>();
-        s.used.forEach((item,n)->claim.put(keys.get(item),n));
-        TicketPlan.add(claim,TicketPlan.liquid(Items.WATER_BUCKET),1000*s.water);
-        TicketPlan.add(claim,TicketPlan.liquid(Items.LAVA_BUCKET),1000*s.lava);
+        var claim=reserved;
         var key=Bank.key(result);
         int actual=s.results.stream().filter(x->Bank.key(x).equals(key)).mapToInt(ItemStack::getCount).sum();
         if(actual<quantity)return null;
-        return new TicketPlan(quantity,key,actual,claim,s.trace,s.water>0&&new Bank(grid,com.oz_coden.mtno.Medium.FLUID).waterSource);
+        return new TicketPlan(quantity,key,actual,claim,s.trace,claim.containsKey(TicketPlan.liquid("water"))&&new Bank(grid,com.oz_coden.mtno.Medium.FLUID).waterSource);
     }
     String reserve(CraftingRecipe recipe,int count,Grid grid,Machine assembler,Bank bank){
         State s=solve(recipe,count);

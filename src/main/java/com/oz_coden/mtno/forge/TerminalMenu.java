@@ -19,6 +19,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     public static final int WATCH=9,CLOSE_BOARD=10,GOAL=11,PRIORITY=12,PAUSE=13,DELETE=14;
     public static final int FILL_BUCKET=15,UNIFY=16;
     public static final int PLACE_RECIPE=17,PLACE_MAX=18,UPGRADE=46;
+    public static final int CAP_DOWN=24,CAP_UP=25,CAP_DOWN_FAST=26,CAP_UP_FAST=27;
     public static final int QUOTE=19,CONFIRM=20,JOBS=21,CANCEL_JOB=22,CLOSE_JOBS=23;
     final JobDesk desk=new JobDesk(this);
     static net.minecraft.network.chat.Component jobText(String key,Object... args){
@@ -155,6 +156,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
         boolean infinite=false;
         for(var type:Medium.values()){
             Bank b=type==Medium.ITEM?items:new Bank(g,type);
+            values[13+type.ordinal()]=BigInteger.valueOf(g.valid()?g.controller.limit(type):100);
             values[4+type.ordinal()*2]=b.used();
             values[5+type.ordinal()*2]=b.capacity();
             if(type==Medium.FLUID){
@@ -266,6 +268,12 @@ public final class TerminalMenu extends AbstractContainerMenu {
         var a=new Action(containerId,expectedRevision,kind,index,recipe);
         Grid g=grid();
         if(kind>=QUOTE&&kind<=CLOSE_JOBS)return desk.action(p,g,kind,index,recipe);
+        if(kind>=CAP_DOWN&&kind<=CAP_UP_FAST){
+            if(!g.valid()||index<0||index>=Medium.values().length)return "network";
+            int delta=(kind==CAP_DOWN||kind==CAP_DOWN_FAST?-1:1)*(kind>=CAP_DOWN_FAST?25:5);
+            g.controller.adjustLimit(Medium.values()[index],delta);
+            return null;
+        }
         if(kind==CLOSE_BOARD){watching=false;watched=null;return null;}
         if(kind==WATCH){
             watching=true;forceBoard=true;

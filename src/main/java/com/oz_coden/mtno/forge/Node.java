@@ -23,6 +23,13 @@ final class Node extends BlockEntity implements MenuProvider {
         @Override public void setChanged(){super.setChanged();Node.this.setChanged();}
     };
     long revision;
+    private int[] limits;
+    int limit(Medium type){return limits==null?100:limits[type.ordinal()];}
+    void adjustLimit(Medium type,int delta){
+        if(limits==null){limits=new int[Medium.values().length];Arrays.fill(limits,100);}
+        limits[type.ordinal()]=Math.max(0,Math.min(100,limit(type)+delta));
+        revision++;setChanged();
+    }
     java.util.UUID radioId;
     Radio.Link uplink;
     @Override public void onLoad(){super.onLoad();Radio.attach(this);}
@@ -56,6 +63,7 @@ final class Node extends BlockEntity implements MenuProvider {
     @Override protected void saveAdditional(CompoundTag tag){
         if(!upgrade.isEmpty())tag.putBoolean("Workbench",true);
         super.saveAdditional(tag);
+        if(factory!=null&&limits!=null)tag.putIntArray("SharedLimits",limits);
         if(factory!=null){factory.save(tag);queue.save(tag);tag.putUUID("RadioId",radioId);}
         if(uplink!=null)tag.put("Uplink",uplink.save());
         if(cells==null)return;
@@ -70,6 +78,8 @@ final class Node extends BlockEntity implements MenuProvider {
         else upgrade.clearContent();
         super.load(tag);
         if(factory!=null){
+            var saved=tag.getIntArray("SharedLimits");
+            limits=saved.length==Medium.values().length&&Arrays.stream(saved).allMatch(n->n>=0&&n<=100)?saved:null;
             factory.load(tag);queue.load(tag);
             if(tag.hasUUID("RadioId"))radioId=tag.getUUID("RadioId");
         }

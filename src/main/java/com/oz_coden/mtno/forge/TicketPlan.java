@@ -2,13 +2,13 @@ package com.oz_coden.mtno.forge;
 
 import com.oz_coden.mtno.*;
 import com.oz_coden.mtno.JobGraph.Step;
+import com.oz_coden.mtno.Medium;
 import java.util.*;
 import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
 import net.minecraft.network.chat.Component;
 
-/** Immutable server quote. The only non-item inputs supported here are
- * vanilla bucket fills. Quantities in the job ledger are expressed in mB. */
+/** Quantities are individual items, mB of fluid or HU of heat. */
 record TicketPlan(int requested,CompoundTag target,int made,Map<CompoundTag,Integer> reserved,
                   List<Step<CompoundTag>> steps,boolean infinite){
     TicketPlan {
@@ -22,10 +22,37 @@ record TicketPlan(int requested,CompoundTag target,int made,Map<CompoundTag,Inte
         var t=new CompoundTag();
         t.putString("Fill",full==Items.WATER_BUCKET?"water":"lava");return t;
     }
+    static CompoundTag liquid(String id){
+        var t=new CompoundTag();t.putString("Fill",id);return t;
+    }
+    static CompoundTag heat(){
+        var t=new CompoundTag();t.putBoolean("Heat",true);return t;
+    }
     static boolean fluid(CompoundTag k){return k.contains("Fill");}
-    static Item bucket(CompoundTag k){return "water".equals(k.getString("Fill"))?Items.WATER_BUCKET:Items.LAVA_BUCKET;}
+    static boolean water(CompoundTag k){return "water".equals(k.getString("Fill"));}
+    static Medium medium(CompoundTag k){return fluid(k)?Medium.FLUID:k.getBoolean("Heat")?Medium.HEAT:Medium.ITEM;}
+    static net.minecraft.world.level.material.Fluid type(String id){
+        return id.equals("lava")?net.minecraft.world.level.material.Fluids.LAVA:Treatment.fluid(id);
+    }
+    static CompoundTag material(CompoundTag k){
+        if(fluid(k))return Bank.key(new net.minecraftforge.fluids.FluidStack(type(k.getString("Fill")),1));
+        return k.getBoolean("Heat")?Bank.ENERGY:k;
+    }
     static Component label(CompoundTag k){
-        return fluid(k)?bucket(k).getDescription():ItemStack.of(k).getHoverName();
+        if(fluid(k))return type(k.getString("Fill")).getFluidType().getDescription();
+        return k.getBoolean("Heat")?TerminalMenu.jobText("heat"):ItemStack.of(k).getHoverName();
+    }
+    static Component amount(CompoundTag k,int count){
+        return TerminalMenu.jobText(fluid(k)?"fluid":k.getBoolean("Heat")?"hu":"item",label(k),count);
+    }
+    Map<CompoundTag,Integer> delivery(){
+        var out=new LinkedHashMap<>(reserved);
+        for(var step:steps){
+            step.inputs().forEach((key,n)->out.merge(key,-n,Math::addExact));
+            step.outputs().forEach((key,n)->out.merge(key,n,Math::addExact));
+        }
+        out.values().removeIf(n->n==0);
+        return out;
     }
     static void add(Map<CompoundTag,Integer> map,CompoundTag k,int n){
         if(n>0)map.merge(k,n,Integer::sum);

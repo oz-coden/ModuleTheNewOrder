@@ -15,6 +15,12 @@ final class JobQueue {
     private static final class Job {
         final TicketPlan plan;
         final JobRun<CompoundTag> run;
+        final Map<CompoundTag,Integer> bonus=new LinkedHashMap<>();
+        Map<CompoundTag,Integer> holdings(){
+            if(bonus.isEmpty())return run.recover();
+            var stock=new LinkedHashMap<>(run.recover());
+            bonus.forEach((k,n)->stock.merge(k,n,Math::addExact));return stock;
+        }
         Job(TicketPlan plan){this(plan,new BitSet(),false);}
         Job(TicketPlan plan,BitSet done,boolean cancelled){
             this.plan=plan;
@@ -25,6 +31,7 @@ final class JobQueue {
         }
         CompoundTag save(){
             var tag=plan.save();
+            tag.put("Bonus",TicketPlan.encode(bonus));
             tag.putLongArray("Done",run.completed().toLongArray());
             tag.putBoolean("Cancel",run.cancelled());
             var list=new ListTag();
@@ -35,6 +42,7 @@ final class JobQueue {
         }
         static Job load(CompoundTag tag){
             Job job=new Job(TicketPlan.load(tag),BitSet.valueOf(tag.getLongArray("Done")),tag.getBoolean("Cancel"));
+            job.bonus.putAll(TicketPlan.decode(tag.getList("Bonus",10),false));
             var list=tag.getList("Live",10);
             for(int i=0;i<list.size();i++){
                 var t=list.getCompound(i);job.run.restore(t.getUUID("Lease"),TicketPlan.sequence(t,"Units"));
@@ -50,32 +58,42 @@ final class JobQueue {
         var job=jobs.get(id);
         return job!=null&&job.run.owns(lease);
     }
-    void finish(UUID id,UUID lease){
+    void finish(UUID id,UUID lease,Machine worker){
         Job j=jobs.get(id);
-        if(j!=null&&j.run.finish(lease))node.setChanged();
+        if(j==null||!j.run.owns(lease))return;
+        var step=j.run.leasedStep(lease);
+        int copies=j.run.copies(lease);
+        if(!j.run.finish(lease))return;
+        if(step.machine()==Kind.CENTRIFUGE){
+            for(var rule:Processes.rules(Kind.CENTRIFUGE)){
+                if(!step.outputs().containsKey(Bank.key(rule.product())))continue;
+                worker.trace.finish(rule,copies);
+                if(worker.trace.mode()==2)worker.trace.flush();
+                else worker.trace.collect(j.bonus);
+                break;
+            }
+        }
+        if(step.machine()==Kind.SMELTER){
+            var input=ItemStack.of(step.inputs().keySet().iterator().next());
+            var recipe=Processes.smelting(worker.getLevel(),input);
+            if(recipe!=null&&step.outputs().containsKey(Bank.key(recipe.product())))worker.award(recipe.experience()*copies);
+        }
+        node.setChanged();
     }
     String admit(Grid grid,TicketPlan plan,boolean commit){
         if(size()>=MAX)return "queueFull";
         if(!grid.valid()||grid.controller!=node)return "network";
         if(plan.save().sizeInBytes()>262144)return "complex";
-        Bank bank=new Bank(grid,Medium.ITEM);
-        BucketSupply fluids=new BucketSupply(grid);
-        for(var e:plan.reserved().entrySet()){
-            int n=e.getValue();
-            if(TicketPlan.fluid(e.getKey())){
-                if(!fluids.reserveAmount(TicketPlan.bucket(e.getKey()),n))return "lowFluid";
-            }else if(bank.take(e.getKey(),n)!=n)return "missing";
-        }
-        long units=0;
-        for(var s:plan.steps()){
-            units+=s.outputs().values().stream().mapToInt(i->i).sum();
-            units-=s.inputs().entrySet().stream().filter(e->!TicketPlan.fluid(e.getKey())).mapToInt(Map.Entry::getValue).sum();
-        }
-        for(var e:plan.reserved().entrySet())if(!TicketPlan.fluid(e.getKey()))units+=e.getValue();
-        if(units>bank.free())return "full";
-        if(commit){
-            Job j=new Job(plan);
-            bank.commit();fluids.commit();jobs.put(UUID.randomUUID(),j);node.setChanged();
+        var staged=new JobStorage(grid);
+        if(!staged.apply(plan.reserved(),true,plan.infinite()))return "missing";
+        if(!commit){
+            if(!staged.apply(plan.delivery(),false,false))return "full";
+        }else{
+            // Verify the final layout again without depositing unmade products.
+            var check=new JobStorage(grid);
+            if(!check.apply(plan.reserved(),true,plan.infinite())||!check.apply(plan.delivery(),false,false))return "full";
+            Job job=new Job(plan);
+            staged.publish();jobs.put(UUID.randomUUID(),job);node.setChanged();
         }
         return "ordered";
     }
@@ -88,34 +106,20 @@ final class JobQueue {
         node.setChanged();return true;
     }
     private boolean deposit(Grid g,Job j){
-        // Stage all item returns before writing any of them. If another
-        // producer filled the drive, retain the entire balance and retry.
-        var items=new Bank(g,Medium.ITEM);
-        var holdings=j.run.recover();
-        for(var e:holdings.entrySet())if(!TicketPlan.fluid(e.getKey())
-                &&items.put(e.getKey(),e.getValue().intValue())!=e.getValue().intValue())return false;
-        items.commit();
-        for(var e:holdings.entrySet())if(TicketPlan.fluid(e.getKey()))refundFluid(j,e.getKey(),e.getValue(),g);
+        var staged=new JobStorage(g);
+        if(!staged.apply(j.holdings(),false,j.plan.infinite()))return false;
+        staged.publish();
         return true;
-    }
-    private void refundFluid(Job j,CompoundTag key,int count,Grid g){
-        Item bucket=TicketPlan.bucket(key);
-        if(bucket==Items.WATER_BUCKET&&j.plan.infinite())return;
-        var fluid=BucketSupply.key(bucket);
-        long n=count;
-        if(g!=null){
-            var b=new Bank(g,Medium.FLUID);
-            n-=b.put(fluid,n);b.commit();
-        }
-        if(n>0)drop(Rack.recoveryCell("t1_fluid_cell",fluid,n));
     }
     private void drop(ItemStack s){
         var p=node.getBlockPos().getCenter();
         Containers.dropItemStack(node.getLevel(),p.x,p.y,p.z,s);
     }
     void dismantle(){
-        for(var j:jobs.values())j.run.recover().forEach((k,n)->{
-            if(TicketPlan.fluid(k))refundFluid(j,k,n,null);
+        for(var j:jobs.values())j.holdings().forEach((k,n)->{
+            if(j.plan.infinite()&&TicketPlan.water(k))return;
+            if(TicketPlan.medium(k)!=Medium.ITEM)
+                drop(Rack.recoveryCell(TicketPlan.fluid(k)?"t1_fluid_cell":"t1_heat_cell",TicketPlan.material(k),n));
             else if(n>64||n>ItemStack.of(k).getMaxStackSize())drop(Rack.recoveryCell("t1_item_cell",k,n));
             else drop(ItemStack.of(k).copyWithCount(n));
         });
@@ -147,11 +151,13 @@ final class JobQueue {
             var workers=free.iterator();
             while(workers.hasNext()&&j.run.waiting()>0){
                 var m=workers.next();
-                if(j.run.next(m.kind(),m.grade.tier())<0)continue;
-                var ticket=new Order(Radio.Site.of(node),m.kind().ticks);
+                int next=j.run.next(m.kind(),m.grade.tier(),step->IndustrialOrders.accepts(m,step));
+                if(next<0)continue;
+                int ticks=m.kind()==Kind.HEATER?j.plan.steps().get(next).outputs().get(TicketPlan.heat()):m.kind().ticks;
+                var ticket=new Order(Radio.Site.of(node),ticks);
                 ticket.job=entry.getKey();
                 ticket.lease=UUID.randomUUID();
-                ticket.copies=j.run.assign(ticket.lease,m.kind(),m.grade.tier(),m.grade.copies());
+                ticket.copies=j.run.assignReady(ticket.lease,next,m.grade.copies());
                 m.start(ticket);
                 workers.remove();
                 node.setChanged();
@@ -174,7 +180,7 @@ final class JobQueue {
         jobs.forEach((id,j)->{
             String status=j.run.cancelled()?"refund":j.run.finished()?"deposit":j.run.active()==0?"queued":"running";
             var info=new ArrayList<Component>();
-            info.add(jobText("summary",j.plan.requested(),j.plan.made(),j.plan.made()-j.plan.requested()));
+            info.add(jobText(TicketPlan.fluid(j.plan.target())?"summaryMB":"summary",j.plan.requested(),j.plan.made(),j.plan.made()-j.plan.requested()));
             if(!j.run.returning()){
                 info.add(jobText("counts",j.run.active(),j.run.waiting(),j.run.blocked()));
                 if(j.run.waiting()>0){
@@ -188,9 +194,9 @@ final class JobQueue {
                 if(info.size()>=8)break;
             }
             info.add(jobText("held"));
-            for(var e:j.run.recover().entrySet()){
+            for(var e:j.holdings().entrySet()){
                 if(info.size()>=15){info.add(Component.literal("…"));break;}
-                info.add(jobText(TicketPlan.fluid(e.getKey())?"fluid":"item",TicketPlan.label(e.getKey()),e.getValue()));
+                info.add(TicketPlan.amount(e.getKey(),e.getValue()));
             }
             out.add(new TerminalPackets.JobLine(id,TicketPlan.label(j.plan.target()),j.run.count(),
                     j.plan.steps().size(),status,info));

@@ -100,6 +100,13 @@ final class Foundry implements IFluidHandler {
             if(b.take(key,need)==need){b.commit();volume+=need;stored=k;m.setChanged();}
         }
     }
+    boolean matchesOutput(CompoundTag key){
+        if(TicketPlan.fluid(key))return form==LIQUID;
+        if(form==LIQUID)return false;
+        var output=ItemStack.of(key);
+        var metal=material(output);
+        return output.is(product(metal,form))&&(m.mode!=2||pick==0||METALS[pick-1]==metal);
+    }
     int info(){return form+8*pick+256*(volume>0?stored.ordinal()+1:0);}
     int amount(){return volume;}
     int progress(){return (int)(work*1000/80);}

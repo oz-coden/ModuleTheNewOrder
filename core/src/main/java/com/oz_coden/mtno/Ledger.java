@@ -15,7 +15,26 @@ public final class Ledger<K> {
     private final List<Page<K>> pages = new ArrayList<>();
     private BigInteger used = ZERO, capacity = ZERO;
 
+    // Physical room and quota room change independently. Quota room may
+    // be negative when filled cells are connected or the limit is lowered.
+    private BigInteger quotaRoom,sharedFree=ZERO;
+
+    /** Call after attaching all dedicated pages followed by shared pages. */
+    public void limitShared(int start,BigInteger units){
+        if(start<0||start>pages.size()||units.signum()<0||quotaRoom!=null)
+            throw new IllegalArgumentException("Invalid shared limit");
+        quotaRoom=units;
+        for(int i=start;i<pages.size();i++){
+            var page=pages.get(i);
+            if(page.recovery)continue;
+            page.shared=true;
+            quotaRoom=quotaRoom.subtract(page.used);
+            sharedFree=sharedFree.add(page.remaining);
+        }
+    }
+
     public static final class Page<K> {
+        private boolean shared;
         private final Map<K,BigInteger> contents = new LinkedHashMap<>();
         private final boolean recovery;
         private BigInteger used = ZERO, remaining;
@@ -54,8 +73,11 @@ public final class Ledger<K> {
     }
     public static long bounded(BigInteger n) { return n.min(valueOf(Long.MAX_VALUE)).longValue(); }
     public BigInteger used() { return used; }
-    public BigInteger capacity() { return capacity; }
-    public long free() { return bounded(capacity.subtract(used)); }
+    public BigInteger capacity() {
+        if(quotaRoom==null)return capacity;
+        return capacity.subtract(sharedFree).add(sharedFree.min(quotaRoom.max(ZERO)));
+    }
+    public long free() { return bounded(capacity().subtract(used)); }
 
     public long count(K key) {
         BigInteger n = ZERO;
@@ -72,7 +94,7 @@ public final class Ledger<K> {
         for (var p : pages) {
             if (amount <= 0) break;
             long n = bounded(p.contents.getOrDefault(key, ZERO));
-            if (n > 0 && p.recovery) return false;
+            if (n > 0 && (p.recovery || p.shared && quotaRoom.signum()<0)) return false;
             amount -= n;
         }
         return amount <= 0;
@@ -83,11 +105,13 @@ public final class Ledger<K> {
         for (var p : pages) {
             if (left <= 0) break;
             long move = Math.min(left, bounded(p.remaining));
+            if(p.shared)move=Math.min(move,bounded(quotaRoom.max(ZERO)));
             if (move == 0) continue;
             BigInteger delta = valueOf(move);
             p.contents.merge(key, delta, BigInteger::add);
             p.used = p.used.add(delta);
             p.remaining = p.remaining.subtract(delta);
+            if(p.shared){quotaRoom=quotaRoom.subtract(delta);sharedFree=sharedFree.subtract(delta);}
             used = used.add(delta);
             p.dirty = true;
             left -= move;
@@ -107,6 +131,7 @@ public final class Ledger<K> {
             p.used = p.used.subtract(delta);
             if (p.recovery) capacity = capacity.subtract(delta);
             else p.remaining = p.remaining.add(delta);
+            if(p.shared){quotaRoom=quotaRoom.add(delta);sharedFree=sharedFree.add(delta);}
             used = used.subtract(delta);
             p.dirty = true;
             left -= move;

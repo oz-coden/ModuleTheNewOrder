@@ -80,7 +80,7 @@ final class Order {
             if(owner==null||owner.queue==null||!owner.queue.active(job,lease))return true;
             Grid connection=assembler.storage();
             if(connection==null||connection.controller!=owner||!connection.exclusive(assembler))return false;
-            owner.queue.finish(job,lease);
+            owner.queue.finish(job,lease,assembler);
             return true;
         }
         Grid grid=assembler.storage();

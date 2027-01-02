@@ -11,7 +11,7 @@ def fluids(d):return ' ＋ '.join(dict(steam='水蒸気',distilled_water='蒸留
 def stats(k):
  return re.search(r'\("'+k+r'",(\d+),(\d+)\)',(project/'core/src/main/java/com/oz_coden/mtno/Kind.java').read_text()).groups()
 db={}
-order={'crusher','roller','cutter','compressor','assembler'}
+order={'crusher','roller','cutter','compressor','assembler','smelter','washer','centrifuge','chemical_reactor','melter','resistive_heater','distiller','electrolyzer'}
 service={'electrolyzer','distiller','resistive_heater'}
 def add(k,g,do,tip,rate='',stock='',fuel=False):
  gen=g=='発電'
@@ -130,4 +130,4 @@ for i,v in db.items():
  if v['key']=='basic_module':v['rate']='4行 · 4,096 SU'
  if v['key']=='drive':v['rate']='16枠'
 html=(project/'tools/inventory.html').read_text().replace('@@DATA@@',json.dumps(list(db.values()),ensure_ascii=False)).replace('@@logo@@',icon('t1_assembler',True))
-(project/'docs/MTNO-alpha.28-Machines.html').write_text(html)
+(project/'docs/MTNO-alpha.29-Machines.html').write_text(html)
