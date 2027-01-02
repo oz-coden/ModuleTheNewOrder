@@ -20,13 +20,16 @@ final class Power {
         return Scale.rating(k,grade.tier(),grade.compression());
     }
     static long environment(Machine m){
+        return environment(m,m.kind(),m.grade);
+    }
+    static long environment(Machine m,Kind kind,Grade grade){
         var world=m.getLevel();
         // The light engine can still report full sky for a tick after
         // a solid roof is placed directly on the panel.
         var above=m.getBlockPos().above();
         boolean exposed=world.dimensionType().hasSkyLight()&&world.canSeeSky(above)
                 &&world.getBlockState(above).getLightBlock(world,above)<15;
-        return Scale.environment(m.kind(),rating(m.kind(),m.grade),m.getBlockPos().getY(),
+        return Scale.environment(kind,rating(kind,grade),m.getBlockPos().getY(),
                 exposed,
                 world.isDay(),world.isRaining(),world.isThundering());
     }

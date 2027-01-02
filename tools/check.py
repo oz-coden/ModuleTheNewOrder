@@ -81,7 +81,7 @@ with zipfile.ZipFile(sys.argv[1]) as jar:
     recipes=[s for s in js if s.startswith('data/mtno/recipes/')]
     assert len(recipes)==5482
     assert {k for k in lang if k.startswith('itemGroup.mtno.')}=={'itemGroup.mtno.'+n for n in ('industry','storage','machines','growth','compressed')}
-    assert sum(k.startswith(('item.mtno.','block.mtno.')) for k in lang)==2288
+    assert sum(k.startswith(('item.mtno.','block.mtno.')) for k in lang)==2294
     cell_ids={k[10:] for k in lang if k.startswith('item.mtno.') and k.endswith('_cell')}
     assert len(cell_ids)==351
     for group,count in [('pack',315),('unpack',315),('upgrade',300),('unify',70)]:

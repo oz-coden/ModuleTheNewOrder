@@ -53,7 +53,7 @@ for k,inp,p,tip,fuel in [
  add(key,'発電',inp+'で発電。',tip,p+' BE/t','',fuel)
  r(key,inp,p+' BE/t','定格上限')
 for key,g,desc,tip in [
- ('basic_module','設備','加工・生産系の機械を最大4台入れ、内部在庫でつなぐ。','各行で機械・レシピ・コア・カード・停止を設定。内蔵4,096 SUにセルで増設できる。行ごとに上限を設け、内部保管・通常搬出・倉庫直結などを使い分ける。工場管理では共有倉庫で中間品を扱う。発電機、状態付き機械、モジュールの入れ子は不可。'),
+ ('basic_module','設備','発電・加工・生産の機械をT1で4台、T7で最大16台入れ、内部在庫でつなぐ。','各行で機械・レシピ・コア・カード・停止を設定。内蔵4,096 SUにセルで増設できる。行ごとに上限を設け、内部保管・通常搬出・倉庫直結などを使い分ける。工場管理では共有倉庫で中間品を扱う。生産と配分で速度・重み・優先度・外部補充を調整。単一製品の加工ラインは端末注文専用にできる。状態付き機械、モジュールの入れ子は不可。'),
  ('water_pump','設備','隣接する水源を消費せず水を供給。','水平4面のうち2面に水源を置き、水力発電機に隣接または流体パイプ接続。空バケツでも取水できる。'),
  ('heat_exchanger','設備','火力・バイオ・太陽光発電機の隣で熱を回収。','熱伝導管で熱量セルか統合セルのある倉庫へ送る。複数台を同じ発電機に付けても総量は増えない。入りきらない熱は放散する。'),
  ('controller','倉庫','倉庫の中心。入出庫・製作・工場管理をここから操作。','1ネットワーク1台。ドライブとセルを接続。閲覧と入出庫は無給電で動く。作業台アップグレード用の枠もある。'),
@@ -127,7 +127,13 @@ assert all(any(k in s[3].split() and ja in s[1] for s in db[station]['r']) for k
 for i,v in db.items():
  v['goal']=v['mod'] and i not in service
  if v['tier']:assert v['build']
- if v['key']=='basic_module':v['rate']='4行 · 4,096 SU'
+ if v['g']=='発電':
+  v['mod']=True
+  v['tip']+=' モジュール内では本体位置の環境条件と共有在庫を使用。液体・熱は外部倉庫から取得し、容器の戻る燃料や熱交換器への放熱には非対応。'
+ if v['key']=='basic_module':
+  v['rate']='4～16行 · 4,096 SU'
+  v['order']=True
+  v['stock']='全行補充'
  if v['key']=='drive':v['rate']='16枠'
 html=(project/'tools/inventory.html').read_text().replace('@@DATA@@',json.dumps(list(db.values()),ensure_ascii=False)).replace('@@logo@@',icon('t1_assembler',True))
-(project/'docs/MTNO-alpha.29-Machines.html').write_text(html)
+(project/'docs/MTNO-alpha.30-Machines.html').write_text(html)

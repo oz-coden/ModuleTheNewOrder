@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.oz_coden.mtno'
-version = '0.1.0-alpha.29'
+version = '0.1.0-alpha.30'
 base.archivesName = "mtno-${minecraft_version}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 

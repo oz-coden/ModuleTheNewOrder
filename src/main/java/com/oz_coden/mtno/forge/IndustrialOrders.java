@@ -75,6 +75,10 @@ final class IndustrialOrders {
         });
         planner=new IndustrialPlan<>(this::count,heat(),workers.getOrDefault(Kind.HEATER,List.of()).stream()
                 .anyMatch(m->m.link.orders()||m.foundry.enabled()==0),TicketPlan.MAX_STEPS);
+        for(var m:workers.getOrDefault(Kind.MODULE,List.of())){
+            var module=m.rack.contract();
+            if(module!=null)addStep(module.step());
+        }
         addFlow(Kind.DISTILLER,Industry.DISTILL);
         addFlow(Kind.DISTILLER,Industry.STEAM);
         addFlow(Kind.ELECTROLYZER,Industry.SPLIT);
@@ -158,6 +162,10 @@ final class IndustrialOrders {
     }
     static boolean accepts(Machine worker,Step<CompoundTag> step){
         if(worker.kind()!=step.machine()||worker.grade.tier()<step.tier())return false;
+        if(worker.rack!=null){
+            var contract=worker.rack.contract();
+            return contract!=null&&contract.matches(step);
+        }
         if(worker.link.orders())return true;
         return switch(step.machine()){
             case DISTILLER -> worker.fluidEnabled()&&step.outputs().containsKey(liquid(worker.mode==1?"steam":"distilled_water"));

@@ -182,7 +182,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
         public int get(int index){
             return switch(index){
                 case 0 -> kind().ordinal();
-                case 1 -> order==null&&kind().fluidProcess()?fluidJob.progress():physicalFoundry()?foundry.progress():kind().source()?plant.level:kind().ticks==0?0:progress.n().multiply(valueOf(1000))
+                case 1 -> order==null&&kind().fluidProcess()?fluidJob.progress():physicalFoundry()?foundry.progress():kind().source()?plant.level:kind().ticks==0&&order==null?0:progress.n().multiply(valueOf(1000))
                         .divide(progress.d().multiply(valueOf(duration()))).intValue();
                 case 2 -> Math.min(32767,supply);
                 case 3 -> Math.min(32767,demand);
@@ -215,6 +215,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
     }
     boolean gridMode(){return kind()==Kind.ASSEMBLER&&mode==2;}
     boolean available(){
+        if(rack!=null)return !hasOrder()&&link.orders()&&link.allowed()&&rack.canManage()&&rack.contract()!=null;
         if(trace.blocked()||foundry!=null&&(foundry.amount()>0||foundry.progress()>0)||!ProcessOrder.supports(kind())||link.busy()||link.enabled()&&!link.allowed()||hasOrder())return false;
         for(int i=0;i<10;i++)if(!getItem(i).isEmpty())return false;
         return true;
@@ -268,7 +269,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
         b.commit();return true;
     }
     boolean changeTier(int target){
-        if(kind().ticks==0||target<1||target>7||refitting)return false;
+        if(rack!=null&&hasOrder()||kind().ticks==0&&rack==null||target<1||target>7||refitting)return false;
         BlockState old=getBlockState();
         BlockState next=net.minecraft.world.level.block.Block.byItem(MTNO.item(kind().key(target,grade.compression())))
                 .withPropertiesOf(old);
@@ -647,7 +648,9 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
             }
         }
     }
+    float moduleXp(){return order==null?0:order.moduleXp;}
     private Tuning.Drive tune(double fraction){
+        if(order!=null&&rack!=null)return new Tuning.Drive(fraction,order.moduleEnergy/order.ticks,0);
         // Heater tickets measure work in HU, with a fixed 10 BE : 8 HU conversion.
         if(order!=null&&kind()==Kind.HEATER)
             return new Tuning.Drive(2.0*Tuning.quarters(grade.tier())*(grade.copies()/batch)*fraction,1.25*batch,0);
@@ -695,6 +698,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
         return false;
     }
     private static void runGroup(List<Machine> group,long generation,List<Grid> buffers){
+        for(Machine m:group)if(m.rack!=null)generation+=m.rack.passive();
         double demand=0,available=generation;
         for(Grid grid:buffers)available+=new Bank(grid,Medium.POWER).used().doubleValue();
         for(Machine m:group)available+=m.credit;
@@ -711,7 +715,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
                 double load=m.foundry.prepare();
                 demand+=load;
                 if(load>0)m.status=powered?1:3;
-            }else if(m.rack!=null){
+            }else if(m.rack!=null&&m.order==null){
                 double load=m.rack.prepare(powered);
                 demand+=load;
                 m.status=load==0?m.rack.idleState():powered?1:3;
@@ -732,6 +736,17 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
             long generated=m.plant.produce(m,need);
             generation+=generated;available+=generated;need-=generated;
         }
+        for(Machine m:group)if(m.rack!=null){
+            long generated=m.rack.dispatch(need);
+            generation+=generated;available+=generated;need-=generated;
+            if(m.status==0&&m.rack.generating())m.status=4;
+        }
+        // A rack can start from its own first unit of fuel, with no external grid.
+        if(!powered&&available>0)for(Machine m:group)if(m.status==3){
+            if(m.rack!=null&&m.order==null)m.rack.prepare(true);
+            else if(!m.kind().fluidProcess()&&!m.physicalFoundry()&&!m.ready(true))continue;
+            m.status=1;
+        }
         double fraction=demand==0?0:Math.min(1,available/demand);
         double spent=0;
         for(Machine m:group){
@@ -739,7 +754,7 @@ final class Machine extends BaseContainerBlockEntity implements WorldlyContainer
             m.demand=whole(demand);
             if(m.status==1){
                 boolean tracked=m.link.managed()&&m.order==null;
-                double cost=m.order==null&&m.kind().fluidProcess()?m.fluidJob.step(fraction,m::industrialDrive):m.physicalFoundry()?m.foundry.step(fraction):m.rack!=null?m.rack.step(fraction):m.advance(fraction);
+                double cost=m.order==null&&m.kind().fluidProcess()?m.fluidJob.step(fraction,m::industrialDrive):m.physicalFoundry()?m.foundry.step(fraction):m.rack!=null&&m.order==null?m.rack.step(fraction):m.advance(fraction);
                 spent+=cost;
                 if(tracked)m.managedSpent+=cost;
             }

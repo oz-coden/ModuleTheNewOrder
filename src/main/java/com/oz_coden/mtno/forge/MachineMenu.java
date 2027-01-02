@@ -9,7 +9,23 @@ import net.minecraft.world.item.ItemStack;
 
 final class MachineMenu extends AbstractContainerMenu {
     static final int DATA_COUNT=16+StockLink.DATA;
-    private final ContainerData view=new SimpleContainerData(1);
+    private final ContainerData view=new SimpleContainerData(3);
+    int offset(){return view.get(1);}
+    int capacity(){return Grade.of(value(11)).tier()*2+2;}
+    boolean flow(){return module&&view.get(2)!=0;}
+    // The page belongs to the viewer. Its slots delegate to the real inventories,
+    // so simultaneous viewers never change one another's selected rows.
+    private Container window(Rack rack,Container target,int stride){
+        return new SimpleContainer(4*stride){
+            int real(int i){return target==rack?Rack.slot(offset()+i):offset()*stride+i;}
+            @Override public ItemStack getItem(int i){return target.getItem(real(i));}
+            @Override public ItemStack removeItem(int i,int count){return target.removeItem(real(i),count);}
+            @Override public ItemStack removeItemNoUpdate(int i){return target.removeItemNoUpdate(real(i));}
+            @Override public void setItem(int i,ItemStack s){target.setItem(real(i),s);}
+            @Override public void setChanged(){target.setChanged();}
+            @Override public int getMaxStackSize(){return target.getMaxStackSize();}
+        };
+    }
     int page(){return view.get(0);}
     int link(int i){return value(16+i);}
     long number(int start){
@@ -38,7 +54,12 @@ final class MachineMenu extends AbstractContainerMenu {
     MachineMenu(int id,Inventory inv,Container machine,ContainerData data){
         super(data.getCount()>DATA_COUNT?MTNO.RACK_MENU.get():MTNO.MENU.get(),id);
         this.machine=machine;
-        this.data=data;module=data.getCount()>DATA_COUNT;
+        module=data.getCount()>DATA_COUNT;
+        this.data=module&&machine instanceof Machine m?new ContainerData(){
+            public int getCount(){return data.getCount();}
+            public void set(int i,int v){}
+            public int get(int i){return i<DATA_COUNT?data.get(i):m.rack.data(i-DATA_COUNT,offset());}
+        }:data;
         for(int i=0;i<(module?4:12);i++){
             int slot=i;
             int cell=i>3?i-1:i;
@@ -55,7 +76,7 @@ final class MachineMenu extends AbstractContainerMenu {
                     if(slot==Machine.OUT&&machine instanceof Machine m)m.releaseXp(player.position());
                 }
                 @Override public boolean mayPlace(ItemStack stack){
-                    if(module)return link(0)!=5&&slot<3&&(machine instanceof Machine m?m.canPlaceItem(slot,stack):Processes.usable(stack));
+                    if(module)return link(0)!=5&&link(0)!=StockLink.ORDERS&&slot<3&&(machine instanceof Machine m?m.canPlaceItem(slot,stack):Processes.usable(stack));
                     if(!isActive())return false;
                     if(slot>=10)return Upgrade.fits(stack,Grade.of(value(11)).tier(),slot==10);
                     if(kind().source())return slot==0&&Power.fuel(kind(),stack)>0;
@@ -68,14 +89,16 @@ final class MachineMenu extends AbstractContainerMenu {
         }
         if(module){
             Container rack=machine instanceof Machine m?m.rack:new SimpleContainer(12);
+            Container devices=rack instanceof Rack r?window(r,r,1):rack;
             for(int i=0;i<12;i++){
                 int moduleSlot=i;
-                addSlot(new Slot(rack,i,i<4?8:200+(i-4)%4*18,i<4?23+i*22:188+(i-4)/4*18){
+                addSlot(new Slot(i<4?devices:rack,i,i<4?8:183+(i-4)%4*18,i<4?23+i*22:190+(i-4)/4*18){
+                    @Override public boolean isActive(){return moduleSlot<4?offset()+moduleSlot<capacity():moduleSlot<6||hasItem();}
                     private boolean locked(){
-                        return moduleSlot<4&&(rack instanceof Rack r?r.busy(moduleSlot):lane(moduleSlot,9)!=0||getSlot(60+moduleSlot).hasItem());
+                        return !isActive()||machine instanceof Machine host&&host.hasOrder()||moduleSlot<4&&(rack instanceof Rack r?r.busy(offset()+moduleSlot):lane(moduleSlot,9)!=0||getSlot(60+moduleSlot).hasItem());
                     }
                     @Override public boolean mayPlace(ItemStack stack){if(locked()||!Rack.fits(moduleSlot,stack))return false;
-                        if(moduleSlot>=4)return true;
+                        if(moduleSlot>=4)return moduleSlot<6;
                         int tier=Grade.of(stack).tier();
                         return Upgrade.tier(getSlot(52+moduleSlot*2).getItem())<=tier
                                 &&Upgrade.tier(getSlot(53+moduleSlot*2).getItem())<=tier;}
@@ -89,11 +112,11 @@ final class MachineMenu extends AbstractContainerMenu {
             addSlot(new Slot(inv,x+row*9+9,8+x*18,148+row*18));
         for(int x=0;x<9;x++)addSlot(new Slot(inv,x,8+x*18,206));
         if(module){
-            Container cards=machine instanceof Machine m?m.rack.cards:new SimpleContainer(8);
+            Container cards=machine instanceof Machine m?window(m.rack,m.rack.cards,2):new SimpleContainer(8);
             for(int i=0;i<8;i++){
                 final int card=i;
                 addSlot(new Slot(cards,i,198+i%2*21,23+(i/2)*38){
-                    @Override public boolean isActive(){return page()==1;}
+                    @Override public boolean isActive(){return !(machine instanceof Machine host&&host.hasOrder())&&!flow()&&page()==1&&offset()+card/2<capacity();}
                     @Override public boolean mayPlace(ItemStack stack){
                         var device=getSlot(4+card/2).getItem();
                         return isActive()&&Rack.kindOf(device)!=null&&Upgrade.fits(stack,Grade.of(device).tier(),card%2==0);
@@ -102,13 +125,13 @@ final class MachineMenu extends AbstractContainerMenu {
                     @Override public int getMaxStackSize(){return 8;}
                 });
             }
-            Container cores=machine instanceof Machine m?m.rack.cores:new SimpleContainer(4);
+            Container cores=machine instanceof Machine m?window(m.rack,m.rack.cores,1):new SimpleContainer(4);
             for(int i=0;i<4;i++){
                 final int row=i;
                 addSlot(new Slot(cores,i,33,23+i*22){
                     @Override public boolean isActive(){return growing(row);}
                     private boolean locked(){
-                        return machine instanceof Machine m?m.rack.coreLocked(row):
+                        return machine instanceof Machine m?m.hasOrder()||m.rack.coreLocked(offset()+row):
                                 (rack(54+row)&4)!=0||lane(row,8)>=1000;
                     }
                     @Override public boolean mayPlace(ItemStack s){return isActive()&&!locked()&&Growth.valid(s);}
@@ -117,7 +140,7 @@ final class MachineMenu extends AbstractContainerMenu {
                 });
             }
         }
-        addDataSlots(data);
+        addDataSlots(this.data);
         addDataSlots(view);
         if(machine instanceof Machine m)refreshQuote(m,inv.player);
         addDataSlots(quote);
@@ -136,7 +159,8 @@ final class MachineMenu extends AbstractContainerMenu {
     }
     boolean setSample(int row,ItemStack sample){
         if(!(machine instanceof Machine m)||sampleKind(row)==null||!Processes.usable(sample))return false;
-        return module?m.rack.button(Rack.NEXT+row,sample):m.link.button(StockLink.NEXT,sample);
+        if(m.hasOrder())return false;
+        return module?m.rack.button(Rack.NEXT+row,sample,offset()):m.link.button(StockLink.NEXT,sample);
     }
     boolean growing(int row){return module&&Rack.kindOf(getSlot(4+row).getItem())==Kind.GROWER;}
     boolean grid(){return kind()==Kind.ASSEMBLER&&value(5)==2;}
@@ -152,10 +176,19 @@ final class MachineMenu extends AbstractContainerMenu {
     @Override public boolean stillValid(Player player){return machine.stillValid(player);}
     @Override public boolean clickMenuButton(Player player,int id){
         if(!stillValid(player)||player.isSpectator()||!(machine instanceof Machine m))return false;
+        if(module&&id>=93){
+            if(id==93||id==94){
+                int pages=(capacity()+3)/4;
+                view.set(1,4*Math.floorMod(offset()/4+(id==93?-1:1),pages));return true;
+            }
+            if(id==95){view.set(2,flow()?0:1);return true;}
+            return flow()&&!m.hasOrder()&&m.rack.tune(id,offset());
+        }
+        if(module&&m.hasOrder()&&id!=Rack.SWITCH)return false;
         if(module&&id>=28&&id<36||!module&&(id==28||id==29)){
-            int row=(id-28)%4;
-            if(module&&id<32&&Rack.kindOf(m.rack.getItem(row))==Kind.MELTER)return m.rack.toggleLiquid(row);
-            if((module?Rack.kindOf(m.rack.getItem(row)):kind())!=Kind.CENTRIFUGE)return false;
+            int row=(id-28)%4+offset();
+            if(module&&id<32&&Rack.kindOf(m.rack.device(row))==Kind.MELTER)return m.rack.toggleLiquid(row);
+            if((module?Rack.kindOf(m.rack.device(row)):kind())!=Kind.CENTRIFUGE)return false;
             Byproducts t=module?m.rack.trace(row):m.trace;
             if(module?id>=32:id==29)return t.claim(player);
             t.cycle();return true;
@@ -174,10 +207,11 @@ final class MachineMenu extends AbstractContainerMenu {
             if(kind()==Kind.HEATER&&id!=38)return false;
         }
         if(id==Rack.SWITCH&&(!kind().source()||kind().fueled())){
+            if(flow()){view.set(2,0);return true;}
             view.set(0,(page()+1)%(module?4:2));return true;
         }
-        if(id>=Rack.BUFFER)return module&&page()==3&&id<Rack.END&&m.rack.button(id,getCarried());
-        if(id>=StockLink.MANAGE||ProcessOrder.supports(kind())&&id==StockLink.ORDER_ONLY){
+        if(id>=Rack.BUFFER)return module&&page()==3&&id<Rack.END&&m.rack.button(id,getCarried(),offset());
+        if(id>=StockLink.MANAGE||ProcessOrder.supports(kind())&&id==StockLink.ORDER_ONLY&&(!module||page()==2)){
             if(page()!=(module?2:1)&&!(kind().fueled()&&kind().slots()==0))return false;
             boolean ok=m.link.button(id,getCarried());
             if(!ok&&(id==StockLink.ORDER_ONLY||id==StockLink.MANAGE||id==StockLink.MODE||id==StockLink.CANCEL))
@@ -186,7 +220,7 @@ final class MachineMenu extends AbstractContainerMenu {
         }
         if(module&&id>=Rack.NEXT){
             if(id>=Rack.RUN&&page()!=1)return false;
-            return m.rack.button(id,getCarried());
+            return m.rack.button(id,getCarried(),offset());
         }
         if(!module&&id==38&&quoted()){
             boolean ok=m.useStock(player.getMainHandItem());
@@ -211,7 +245,7 @@ final class MachineMenu extends AbstractContainerMenu {
         Slot slot=slots.get(idx);
         if(!slot.hasItem()||!slot.mayPickup(player))return ItemStack.EMPTY;
         ItemStack stack=slot.getItem(),copy=stack.copy();
-        if(!slot.isActive())return ItemStack.EMPTY;
+        if(!slot.isActive()||module&&machine instanceof Machine host&&host.hasOrder())return ItemStack.EMPTY;
         if(idx<firstPlayer||idx>=firstPlayer+36){
             if(!moveItemStackTo(stack,firstPlayer,firstPlayer+36,true))return ItemStack.EMPTY;
         }else{

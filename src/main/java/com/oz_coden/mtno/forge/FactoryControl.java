@@ -118,7 +118,7 @@ final class FactoryControl {
                     if(n>0)reserve(m.link.queuedProduct(),n);
                     if(managed)register(new Station(m,-1,m.link.configured()),n);
                 }else if(managed){
-                    for(int i=0;i<Rack.LANES;i++){
+                    for(int i=0;i<m.rack.capacity();i++){
                         Rule r=m.rack.rule(i);
                         long n=m.rack.queued(i,Site.of(node));
                         if(n>0)reserve(m.rack.queuedProduct(i),n);
@@ -208,7 +208,7 @@ final class FactoryControl {
                     n=(int)Math.min(n,free/net);
                 }
                 if(n==0){state=State.FULL;continue;}
-                Grade grade=s.row<0?s.m.grade:Grade.of(s.m.rack.getItem(s.row));
+                Grade grade=s.row<0?s.m.grade:Grade.of(s.m.rack.device(s.row));
                 n=Treatment.admit(s.m,s.rule,grade,n,true);
                 if(n==0){state=State.MISSING;continue;}
                 for(var entry:recipe.inputs().entrySet()){

@@ -31,7 +31,7 @@ class Verify {
                     "-C",core.resolve("src/main/resources").toString(),".");
             run("jdeps","--print-module-deps",jar.toString());
             compile(core.resolve("src/test/java"),tests,jar);
-            for(String test:List.of("CoreTest","BufferLimitTest","IndustryTest","ProductionPlanTest","OrderQuoteTest","JobGraphTest","JobRunTest","IndustrialPlanTest","TuningTest")){
+            for(String test:List.of("CoreTest","ModuleFlowTest","BufferLimitTest","IndustryTest","ProductionPlanTest","OrderQuoteTest","JobGraphTest","JobRunTest","IndustrialPlanTest","TuningTest")){
                 run("java","-Xmx96m","--limit-modules","java.base","-cp",jar+java.io.File.pathSeparator+tests,
                         test.equals("TuningTest")?test:"com.oz_coden.mtno."+test);
             }

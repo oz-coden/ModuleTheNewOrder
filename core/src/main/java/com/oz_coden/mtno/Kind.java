@@ -22,6 +22,6 @@ public enum Kind {
     public final int power,ticks;
     Kind(String id,int power,int ticks){this.id=id;this.power=power;this.ticks=ticks;}
     public String key(int tier){return key(tier,0);}
-    public String key(int tier,int c){return (ticks==0?"":"t"+tier+"_")+Scale.prefix(c)+id;}
+    public String key(int tier,int c){if(this==MODULE&&tier>1)return "t"+tier+"_module";return (ticks==0?"":"t"+tier+"_")+Scale.prefix(c)+id;}
     public int slots(){return this==HEATER||fluidProcess()?0:this==MELTER?3:source()&&!burn()&&this!=HYDRO?0:this==ASSEMBLER||this==MODULE?3:1;}
 }

@@ -86,7 +86,11 @@ final class JobDesk {
                 Map<Component,Integer> route=new LinkedHashMap<>();
                 for(var step:plan.steps()){
                     var machine=step.machine();
-                    energy+=machine==com.oz_coden.mtno.Kind.HEATER?
+                    if(machine==com.oz_coden.mtno.Kind.MODULE){
+                        for(var m:g.workers)if(IndustrialOrders.accepts(m,step)){
+                            energy+=(long)Math.ceil(m.rack.contract().energy());break;
+                        }
+                    }else energy+=machine==com.oz_coden.mtno.Kind.HEATER?
                             (5L*step.outputs().get(TicketPlan.heat())+3)/4:(long)machine.power*machine.ticks;
                     var name=MTNO.item(machine.key(step.tier())).getDescription();
                     route.merge(jobText("stage",name,TicketPlan.label(step.outputs().keySet().stream()

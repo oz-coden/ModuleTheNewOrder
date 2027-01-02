@@ -18,6 +18,8 @@ import net.minecraft.world.level.Level;
 final class Order {
     final Radio.Site controller;
     final int ticks;
+    double moduleEnergy;
+    float moduleXp;
     final List<ItemStack> inputs=new ArrayList<>(),products=new ArrayList<>();
     boolean finished;
     UUID job,lease;
@@ -102,6 +104,7 @@ final class Order {
         var tag=new CompoundTag();
         if(job!=null){tag.putUUID("Job",job);tag.putUUID("Lease",lease);tag.putInt("Copies",copies);}
         controller.save(tag,"Controller");tag.putInt("Ticks",ticks);
+        if(moduleEnergy>0){tag.putDouble("ModuleEnergy",moduleEnergy);tag.putFloat("ModuleXp",moduleXp);}
         tag.putBoolean("Done",finished);tag.put("Ingredients",encode(inputs));tag.put("Products",encode(products));
         return tag;
     }
@@ -110,6 +113,7 @@ final class Order {
         if(tag.hasUUID("Job")){
             job.job=tag.getUUID("Job");job.lease=tag.getUUID("Lease");job.copies=tag.getInt("Copies");
         }
+        job.moduleEnergy=tag.getDouble("ModuleEnergy");job.moduleXp=tag.getFloat("ModuleXp");
         job.finished=tag.getBoolean("Done");
         for(Tag row:tag.getList("Ingredients",Tag.TAG_COMPOUND))job.inputs.add(ItemStack.of((CompoundTag)row));
         for(Tag row:tag.getList("Products",Tag.TAG_COMPOUND))job.products.add(ItemStack.of((CompoundTag)row));

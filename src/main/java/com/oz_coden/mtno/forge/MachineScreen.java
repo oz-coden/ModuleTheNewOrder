@@ -78,7 +78,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         if(kind==Kind.HEATER)return "BE → HU";
         return tr(kind==Kind.DISTILLER?mode==0?"distill":mode==1?"steam":"stop":mode==0?"split":"stop").getString();
     }
-    private boolean switchable(){return ProcessOrder.supports(menu.kind())&&menu.value(6)>=2||menu.kind().industrial()||menu.kind()==Kind.CUTTER||menu.kind()==Kind.ASSEMBLER;}
+    private boolean switchable(){return !menu.module&&ProcessOrder.supports(menu.kind())&&menu.value(6)>=2||menu.kind().industrial()||menu.kind()==Kind.CUTTER||menu.kind()==Kind.ASSEMBLER;}
     private boolean hasPorts(){return menu.kind()!=Kind.HEATER&&(!menu.kind().source()||menu.kind().fueled());}
     private boolean auto(){return (menu.value(7)&ItemPorts.AUTO)!=0;}
     private static Component tr(String key,Object... args){return Component.translatable("gui.mtno."+key,args);}
@@ -87,6 +87,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             new Control(62,131,51,14),new Control(117,131,51,14)};
     private int rackButton(double x,double y,int mouse){
         if(mouse!=0&&mouse!=1)return -1;
+        if(mouse==0&&y>=189&&y<207&&x>=222&&x<289)return x<241?93:x>=270?94:-1;
+        if(mouse==0&&y>=209&&y<226&&x>=182&&x<289)return 95;
         int id=RackControls.hit(x,y,mouse==1||hasShiftDown());
         if(id>=0){
             int row=RackControls.lane(id);
@@ -123,21 +125,55 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         }
         if(progress>840)g.fill(x-s,y-12*s,x+s,y-10*s,GOLD);
     }
+    private int settings(int row){return menu.rack(126+6*row);}
+    private float rate(int row,int field){
+        int j=128+6*row+field*2;
+        return Float.intBitsToFloat((menu.rack(j)&65535)|(menu.rack(j+1)<<16));
+    }
+    private String formatRate(double v){
+        if(v>=10000)return TerminalScreen.compact(java.math.BigInteger.valueOf((long)v));
+        return String.format(java.util.Locale.ROOT,v>0&&v<0.01?"%.2g":"%.2f",v);
+    }
+    private void drawFlow(GuiGraphics g,int x,int y){
+        TAB.paint(g,0xff284557);
+        g.drawCenteredString(font,tr("rack.flow").getString()+"  ›",235,5,WHITE);
+        for(int i=0;i<4;i++){
+            Kind k=rowKind(i);
+            if(k==null)continue;
+            int v=settings(i),top=20+i*32;
+            key(g,new Control(182,top,40,15),x,y,(v&127)+"%",(v&127)<100);
+            key(g,new Control(223,top,21,15),x,y,"×"+((v>>7)&15),false);
+            key(g,new Control(245,top,21,15),x,y,"P"+((v>>11)&3),false);
+            key(g,new Control(267,top,21,15),x,y,(v&8192)!=0?"+":"A",(v&8192)!=0);
+            g.drawCenteredString(font,(k.source()?"+":"−")+formatRate(rate(i,1))+" BE/t",235,top+18,k.source()?AQUA:GOLD);
+        }
+        key(g,new Control(182,150,61,16),x,y,tr("rack.balance").getString(),false);
+        key(g,new Control(244,150,44,16),x,y,"100%",false);
+    }
     private void drawRack(GuiGraphics g,int x,int y){
         g.drawString(font,title,8,5,WHITE,false);
         Component state=tr("state."+menu.value(4));
         g.drawString(font,state,168-font.width(state),5,menu.rack(5)==1?0xffffbd6a:AQUA,false);
-        drawPorts(g,x,y);
+        if(menu.flow())drawFlow(g,x,y);else drawPorts(g,x,y);
         for(int i=0;i<4;i++){
             int top=21+22*i;
             boolean hover=x>=29&&x<169&&y>=top&&y<top+20;
-            boolean routed=menu.rack(0)==i+1;
+            boolean routed=menu.rack(0)==menu.offset()+i+1;
             g.fill(menu.growing(i)?51:29,top,169,top+20,hover?0xff345a6b:routed?0xff195449:0xff20384a);
+            if(menu.offset()+i>=menu.capacity()){
+                g.fill(7,top,169,top+20,0xff14222e);
+                g.drawCenteredString(font,"—",99,top+6,DIM);continue;
+            }
             if(!menu.getSlot(4+i).hasItem()){
                 g.drawCenteredString(font,tr("module.empty"),99,top+6,DIM);
                 continue;
             }
             Kind process=rowKind(i);
+            if(process!=null&&process.source()){
+                g.drawString(font,"+"+formatRate(rate(i,1))+" BE/t",34,top+6,AQUA,false);
+                g.drawString(font,""+(menu.offset()+i+1),154,top+6,DIM,false);
+                continue;
+            }
             if(process==Kind.CENTRIFUGE){
                 g.fill(55,top+2,92,top+18,0xff305670);
                 String text=tr("residue."+extra(i,0)).getString();
@@ -162,14 +198,18 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             g.fill(93,top+15,124,top+17,0xff10232f);
             g.fill(93,top+15,93+menu.lane(i,8)*31/1000,top+17,AQUA);
             int options=menu.rack(54+i);
-            g.drawString(font,(options&1)!=0?"Ⅱ":""+(i+1),154,top+6,(options&1)!=0?GOLD:routed?AQUA:DIM,false);
+            g.drawString(font,(options&1)!=0?"Ⅱ":""+(menu.offset()+i+1),154,top+6,(options&1)!=0?GOLD:routed?AQUA:DIM,false);
         }
         String[] labels={"route."+menu.rack(0),menu.rack(1)==1?"run":"pause","take","cancel"};
         for(int i=0;i<4;i++){
             var box=RACK_KEYS[i];
             box.paint(g,box.hover(x,y)?0xff367589:i==3?0xff59373e:0xff25455b);
-            g.drawCenteredString(font,tr("module."+labels[i]),box.center(),box.y+3,i==3?0xffffb4a7:WHITE);
+            g.drawCenteredString(font,(i==0&&menu.rack(0)>4&&menu.rack(0)<17?Component.literal("→ #"+menu.rack(0)):tr("module."+(i==0&&menu.rack(0)==17?"route.5":labels[i]))),box.center(),box.y+3,i==3?0xffffb4a7:WHITE);
         }
+        key(g,new Control(222,189,18,17),x,y,"<",false);
+        key(g,new Control(270,189,18,17),x,y,">",false);
+        g.drawCenteredString(font,(menu.offset()/4+1)+"/"+((menu.capacity()+3)/4),255,194,WHITE);
+        key(g,new Control(182,209,106,16),x,y,tr("rack.flow").getString(),menu.flow());
         g.drawCenteredString(font,rackNumber(46)+" / "+rackNumber(50)+" SU",235,175,DIM);
     }
     private void rackTip(GuiGraphics g,int x,int y,int id){
@@ -181,7 +221,11 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             var tips=new java.util.ArrayList<Component>();
             for(int j=0;j<4;j++){
                 var item=sample(i,j);
-                if(!item.isEmpty())tips.add(Component.literal(j==3?"→ ":"").append(item.getHoverName()).append(" ×"+item.getCount()));
+                if(!item.isEmpty()){
+                    boolean visible=(menu.rack(127+6*i)&(1<<j))!=0;
+                    tips.add(tr(!visible?"rack.local":j==3?"rack.out":"rack.in").copy().append(" ")
+                            .append(item.getHoverName()).append(" ×"+item.getCount()+"  "+formatRate(rate(i,0)*item.getCount())+"/s"));
+                }
             }
             Kind k=rowKind(i);
             if(k!=null&&(k.fluidProcess()||k==Kind.HEATER)){
@@ -190,7 +234,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             }
             if(k==Kind.CENTRIFUGE)tips.add(tr("side_help"));
             if(k==Kind.MELTER)tips.add(tr(extra(i,2)==8?"forge.2":"hu_tip"));
-            if(menu.growing(i))tips.add(tr((menu.rack(54+i)&4)!=0?"module.locked":"grow.tip"));
+            if(k!=null&&k.source())tips.add(Component.literal("+"+formatRate(rate(i,1))+" BE/t"));
+            else if(menu.growing(i))tips.add(tr((menu.rack(54+i)&4)!=0?"module.locked":"grow.tip"));
             else tips.add(tr(menu.lane(i,9)==1||(menu.rack(54+i)&4)!=0?"module.locked":"module.recipe"));
             g.renderComponentTooltip(font,tips,x,y);
         }else if(x-leftPos<=174&&y-topPos<18&&y>=topPos){
@@ -218,6 +263,13 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         if(!hasPorts()||mouse<0||mouse>1)return -1;
         if(menu.module){int id=rackButton(x,y,mouse);if(id>=0)return id;}
         if(x>=178&&y<172){
+            if(menu.flow()){
+                if(TAB.hover(x,y))return Rack.SWITCH;
+                if(y>=150&&y<167&&x>=182&&x<288)return x<244?116:117;
+                for(int i=0;i<4;i++)if(y>=20+i*32&&y<36+i*32&&x>=182&&x<288&&rowKind(i)!=null)
+                    return 96+i+4*(x<223?(mouse==1||hasShiftDown()?0:1):x<245?2:x<267?3:4);
+                return -1;
+            }
             if(menu.kind().fueled()&&menu.kind().slots()==0)return panelButton(x,y,mouse);
             if(TAB.hover(x,y))return mouse==0?Rack.SWITCH:-1;
             if(menu.page()>0)return panelButton(x,y,mouse);
@@ -238,7 +290,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     }
     @Override public boolean mouseClicked(double x,double y,int mouse){
         int id=button(x-leftPos,y-topPos,mouse);
-        if(id>=Rack.END)return true;
+        if(id>=Rack.END&&id<93)return true;
         if(id>=0){
             if((id!=0||menu.value(6)!=1)&&minecraft.gameMode!=null)
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId,id);
@@ -296,7 +348,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             int top=20+i*38,base=58+13*i,flags=menu.rack(base);
             long cap=menu.rackLong(base+1),used=menu.rackLong(base+5);
             boolean wait=(flags&8)!=0,spill=(flags&4)!=0;
-            g.drawString(font,""+(i+1),182,top+4,wait?GOLD:AQUA,false);
+            g.drawString(font,""+(menu.offset()+i+1),181,top+4,wait?GOLD:AQUA,false);
             key(g,limitKey(i,0),x,y,tr("limit."+(flags&3)).getString(),(flags&3)==0);
             key(g,limitKey(i,1),x,y,"–",false);
             key(g,limitKey(i,2),x,y,"+",false);
@@ -368,7 +420,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private void drawCards(GuiGraphics g,int x,int y){
         for(int i=0;i<4;i++){
             int bits=menu.rack(54+i);
-            g.drawString(font,""+(i+1),185,27+i*38,(bits&1)==0?AQUA:GOLD,false);
+            g.drawString(font,""+(menu.offset()+i+1),183,27+i*38,(bits&1)==0?AQUA:GOLD,false);
             for(int j=0;j<2;j++){
                 int left=198+21*j,top=23+i*38;
                 if(!menu.getSlot(52+i*2+j).hasItem())
@@ -607,6 +659,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         super.render(g,mx,my,partial);
         renderTooltip(g,mx,my);
         int id=button(mx-leftPos,my-topPos,0);
+        if(menu.module&&id>=93){
+            if(id>=96)g.renderTooltip(font,tr("rack.help"+(id>=116?5:Math.max(0,(id-96)/4-1))),mx,my);
+            return;
+        }
         if(menu.module&&id>=28&&id<32){
             var tips=new java.util.ArrayList<Component>();
             tips.add(tr(rowKind(id-28)==Kind.MELTER?"fluid_out":"side_help"));

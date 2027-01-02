@@ -192,12 +192,26 @@ nav a:hover{background:#204450}li{padding:4px 0;color:#d1e1eb}ol,ul{padding-left
 #hint14{color:#d4edea;padding:6px 0;margin-bottom:0;min-height:45px}
 @media(max-width:640px){#radio14{padding:10px}.map14{grid-template-columns:1fr;gap:6px}.map14 section{padding:10px 3px}.air14{display:inline-block;width:30px;vertical-align:middle;margin:0 12px}#route14{padding:3px}#toggle14{grid-template-columns:1fr}#toggle14 button{padding:6px 3px}}
 </style></head><body><main>
-<header>'''+icon('bluestone_dust')+'''<b>ModuleTheNewOrder</b><small>1.20.1 · Forge 47.3.0<br>0.1.0-alpha.29</small></header>
-<div class="eyebrow">PHASE 11.4　/　TECHNOLOGY　·　T1 – T7　·　C0 – C9</div>
+<header>'''+icon('bluestone_dust')+'''<b>ModuleTheNewOrder</b><small>1.20.1 · Forge 47.3.0<br>0.1.0-alpha.30</small></header>
+<div class="eyebrow">MODULES　/　TECHNOLOGY　·　T1 – T7　·　C0 – C9</div>
 <h1>端末からの製作と技術ツリー</h1>
-<p>Minecraft Java 版 1.20.1、Forge 47.3.0、Java 17 用です。新しい試験環境でゲームとサーバーを終了し、両方の <code>mods</code> 内の旧版を <code>mtno-1.20.1-0.1.0-alpha.29.jar</code> に入れ替えます。</p>
-<nav><a href="#limits29">統合セル上限</a><a href="#orders29">流体と自動経路</a><a href="#orders27">数量と注文一覧</a><a href="#phase108">端末からの製作</a><a href="#phase107">倉庫と素材互換</a><a href="#phase105">技術ツリー</a><a href="#phase104">5倍化</a><a href="#phase10">溶融炉</a><a href="#phase97">JEIとセル</a><a href="#phase96">電力と成長</a><a href="#phase95">水源と発電</a><a href="#new15">機械の回収</a><a href="#power15">発電量</a><a href="#wireless">無線接続</a><a href="#factory">工場管理</a><a href="#buffers">容量設定</a><a href="#growth">成長機</a><a href="#lab">コア図鑑</a><a href="#lanes">行別強化</a><a href="#link10">倉庫連携</a><a href="#unified">統合倉庫</a><a href="#upgrade">3×3クラフト</a><a href="#scale">強化と圧縮</a><a href="#plan">中間素材の自動製作</a><a href="#module">基礎モジュール</a><a href="#xp">液体XP</a><a href="#store">倉庫と注文</a><a href="#wire">配管とセル</a><a href="#industry">基礎工業</a></nav>
+<p>Minecraft Java 版 1.20.1、Forge 47.3.0、Java 17 用です。新しい試験環境でゲームとサーバーを終了し、両方の <code>mods</code> 内の旧版を <code>mtno-1.20.1-0.1.0-alpha.30.jar</code> に入れ替えます。</p>
+<nav><a href="#modules30">モジュールの設計</a><a href="#limits29">統合セル上限</a><a href="#orders29">流体と自動経路</a><a href="#orders27">数量と注文一覧</a><a href="#phase108">端末からの製作</a><a href="#phase107">倉庫と素材互換</a><a href="#phase105">技術ツリー</a><a href="#phase104">5倍化</a><a href="#phase10">溶融炉</a><a href="#phase97">JEIとセル</a><a href="#phase96">電力と成長</a><a href="#phase95">水源と発電</a><a href="#new15">機械の回収</a><a href="#power15">発電量</a><a href="#wireless">無線接続</a><a href="#factory">工場管理</a><a href="#buffers">容量設定</a><a href="#growth">成長機</a><a href="#lab">コア図鑑</a><a href="#lanes">行別強化</a><a href="#link10">倉庫連携</a><a href="#unified">統合倉庫</a><a href="#upgrade">3×3クラフト</a><a href="#scale">強化と圧縮</a><a href="#plan">中間素材の自動製作</a><a href="#module">基礎モジュール</a><a href="#xp">液体XP</a><a href="#store">倉庫と注文</a><a href="#wire">配管とセル</a><a href="#industry">基礎工業</a></nav>
 <div class="note"><b>新規ワールド用</b>　専用セルの容量が従来の4分の1になりました。旧版ワールドの移行には対応していません。クライアントとサーバーの版をそろえてください。</div>
+<h2 id="modules30">モジュールを1台の設備にまとめる</h2>
+<p>試験用の機材は <code>/function mtno:modules</code> で取得できます。基礎モジュールに次のTierの強化キットを使うと、4枠から2枠ずつ増え、T7で16枠になります。右下の矢印で4行ずつ切り替えます。内部在庫は全ページ共通で4,096 SU。追加セルは2枚です。</p>
+<div class="steps">
+<section>'''+icon('t1_roller',True)+'''<div><b>1　まずは鉄線を作る</b><p>粉砕機・精錬機・圧延機・切断機を入れます。外からは鉄の原石と電力を供給します。鉄粉、鉄インゴット、鉄板は内部に残り、鉄線だけが出てきます。出力欄から先へは自動搬出か倉庫連携を有効にします。</p></div></section>
+<section>'''+icon('t1_cutter',True)+'''<div><b>2　生産と配分を開く</b><p>左のレシピにカーソルを合わせると、材料・製品の定格量を毎秒で確認できます。右の BE/t は加工の最大需要と発電の実出力です。T1の粉砕機は毎秒1個の鉄粉を作り、精錬機は毎秒0.5個使います。自動調整で粉砕機を50%に絞れます。</p></div></section>
+<section>'''+icon('t1_combustion_generator',True)+'''<div><b>3　燃料を自給する</b><p>成長機に石炭コアを挿し、同じモジュールに火力発電機を入れます。最初に外部から給電します。成長機が作った石炭を内部で燃やし、余った電力を外の機械や電力セルに送れます。信号発電は本体への信号、風力・太陽光は本体の位置と空の状態を使います。内部発電機の液体・熱は外部倉庫から供給します。バケツなどの容器が戻る燃料と、内部発電機の廃熱回収は対象外です。</p></div></section>
+</div>
+<table><thead><tr><th>設定</th><th>使い方</th></tr></thead><tbody>
+<tr><td>速度上限</td><td>左で上げ、右で下げます。自動調整は全ページのアイテム加工を1～100%の範囲で調整します。燃料・流体・熱や電力不足は計算外です。100%で全行をリセットします。</td></tr>
+<tr><td>×1～8 ／ P0～3</td><td>Pが大きい行に先に配ります。同じ優先度で材料を取り合う行は、×2と×1なら2対1を目安に分けます。個数や処理中の行により差が出ます。</td></tr>
+<tr><td>A ／ ＋</td><td>Aでは内部で作れる中間素材を外から受け付けません。＋にした行の材料は外からも補充できます。倉庫からの搬入で目標0なら全ページを見ます。火力には石炭、バイオには小麦を補充します。</td></tr>
+<tr><td>端末注文専用</td><td>在庫と仕掛品を空にし、倉庫連携のモードを Shift＋左クリック。端末の自動経路で鉄線10本を注文すると、原石2個から8本ずつ2回加工し、16本を納品します。加工電力は外から供給します。</td></tr>
+</tbody></table>
+<div class="note">注文専用では、中間品を過不足なく使い切れる単一製品のアイテム加工を1工程にまとめます。同じ製品を作る複数行、成長、発電、化学処理、溶融、流体・熱、副産物、＋指定は通常運転を使います。既存の工場管理は各行が共有倉庫を使います。モジュール本体は圧縮・入れ子不可。圧縮機械は格納できます。</div>
 <h2 id="limits29">統合セルが電力で埋まるのを防ぐ</h2>
 <p>コントローラーまたは端末の「在庫」で右側の容量メーターを表示し、<b>統合セル上限</b> を押します。作業台を表示中なら、先にメーターに切り替えます。＋／−で5ポイント、Shiftを押しながらで25ポイントずつ変わり、すぐに倉庫全体に反映されます。</p>
 <p>電力（BE）の−をShift付きで3回押すと100%から25%になります。T1統合セル1枚なら上限は32,768 BEで、残りの3,072 SUをほかの資源で共有できます。専用の電力セルがあれば、その容量は別枠です。</p>
@@ -222,7 +236,7 @@ nav a:hover{background:#204450}li{padding:4px 0;color:#d1e1eb}ol,ul{padding-left
 <li>必要素材・工程・最低Tierを確認して「予約して発注」。行にカーソルを合わせると全文、ホイールまたは矢印で続きが見られます。見積もりだけでは材料を消費しません。確定時に必要な材料や経路が変わったら再計算します。</li>
 <li>「注文一覧」の分数は完了工程数と総工程数です。各行にカーソルを合わせると状態・加工中の機械・予約品を確認できます。取り消すときは対象の行を選んでからShiftを押しながら「取消」をクリックします。</li></ol>
 <div class="note"><b>予約と返却</b>　確定時に材料を共有倉庫から取り分けます。未完了の注文は最大16件。1件につき新規生産1〜512個、合計512工程まで。入出力に空きができた機械から順に動きます。完成品と余りは一緒に納品。取り消すと、未加工分とすでに作った中間品が倉庫に戻ります。電力は戻りません。満杯なら納品・返却待ちになるので、容量を増やしてください。</div>
-<p>工程ごとに、有線・無線で接続した直置きの13機種を使用。複数台と圧縮機械に分担できます。モジュール内部の機械、成長機の将来の生産、別の注文の未納品分は単発注文の対象外です。水・溶岩バケツの材料補完は利用できます。成長機やモジュールを含む自動補充には「工場管理」を使います。</p>
+<p>工程ごとに、有線・無線で接続した直置きの13機種と注文専用のモジュールを使用。複数台と圧縮機械に分担できます。モジュール内部の機械、成長機の将来の生産、別の注文の未納品分は単発注文の対象外です。水・溶岩バケツの材料補完は利用できます。成長機やモジュールを含む自動補充には「工場管理」を使います。</p>
 <h2 id="phase108">材料を持ち歩かずに製作する</h2>
 <section>'''+icon('assembler')+'''<div><b>まず、給電した組立機を倉庫の隣に置く</b><p>基礎コントローラー・ドライブ・端末・アイテムパイプ・統合ケーブルのどれかに単体の組立機を隣接させます。ドライブにはアイテムセルか統合セルを挿し、組立機の入出力を空にします。コントローラーや端末の「製作」で空き台数を確認できます。</p></div></section>
 <table><thead><tr><th>画面</th><th>JEIの作業台レシピで「＋」を押すと</th><th>Shiftを併用</th></tr></thead><tbody>
@@ -804,10 +818,10 @@ function planTorch(){
 document.querySelector('#torch').oninput=planTorch;
 document.querySelector('#order').onchange=planTorch;planTorch();
 </script>
-<p>通常の3×3以内の定形・不定形レシピと対象の13機種から経路を探します。循環する経路やセルを使うレシピは除外します。</p>
+<p>通常の3×3以内の定形・不定形レシピと対象の13機種と注文専用モジュールから経路を探します。循環する経路やセルを使うレシピは除外します。</p>
 <p>T1組立機は1工程につき1秒、40 BEです。原木から松明を8回分作ると、板材1回・棒2回・松明8回の計11工程で440 BEかかります。待機時間や並列数によって所要時間は変わります。</p>
 <h2 id="module"><span>02</span>鉄の原石1個を鉄線8本に変える</h2>
-<div class="rintro">'''+icon('basic_module',True)+'''<div><b>基礎モジュール　T1 / L1</b><p>上の両隅に機械フレーム、上に演算回路、左右に基礎歯車、下に基礎機械筐体、中央に基礎コントローラーを置いてクラフトします。基礎モジュールの稼働に外部倉庫は不要です。</p></div></div>
+<div class="rintro">'''+icon('basic_module',True)+'''<div><b>基礎モジュール　T1</b><p>上の両隅に機械フレーム、上に演算回路、左右に基礎歯車、下に基礎機械筐体、中央に基礎コントローラーを置いてクラフトします。基礎モジュールの稼働に外部倉庫は不要です。</p></div></div>
 <p>信号発電機に隣接させるか、電力ケーブルで接続します。右クリックで開いて、次の4台を左側の機械枠に1台ずつ入れます。新規装着時は鉄の加工が選ばれます。</p>
 <div class="rackdemo">'''
 for i,(k,cost,result,output) in enumerate([('crusher','鉄の原石 ×1','iron_dust','鉄粉 ×2'),('smelter','鉄粉 ×1',None,'鉄インゴット ×1'),('roller','鉄インゴット ×1','iron_plate','鉄板 ×1'),('cutter','鉄板 ×1','iron_wire','鉄線 ×4')]):
@@ -821,9 +835,9 @@ sheet+='''
 <tr><td>自動選別</td><td>ほかの行の材料になる中間品は内部に残し、完成品を右の出力欄に出します。再度押すと出力する行を指定し、さらに進めると内部保管になります。</td></tr>
 <tr><td>停止・再開</td><td>新しい加工を止めます。進行中の加工が終わると機械を抜き差しできます。</td></tr>
 <tr><td>取出・取消</td><td>「取出」は内部在庫の1種類を空の出力欄に移動します。「取消」は仕掛かり中の材料を落とし、全行を停止します。完成済みなら完成品を返します。</td></tr>
-<tr><td>右側の8枠</td><td>アイテムセルと統合セルで、基本4,096個の内部在庫を拡張します。取り外したセルにはそのセルに入っていた品が残ります。</td></tr>
+<tr><td>右下の2枠</td><td>アイテムセルと統合セルで、基本4,096個の内部在庫を拡張します。取り外したセルにはそのセルに入っていた品が残ります。</td></tr>
 </tbody></table>
-<p>機械枠には粉砕機・精錬機・圧延機・切断機・圧縮機・組立機・成長機・溶融炉・熱抵抗器・洗浄機・遠心分離機・蒸留機・電解分離機・化学反応機を装着できます。組立機の内部レシピは基礎部品用です。レシピの組み合わせが循環すると新規加工を停止します。モジュールの中に別のモジュールを入れることはできません。</p>
+<p>機械枠には粉砕機・精錬機・圧延機・切断機・圧縮機・組立機・成長機・溶融炉・熱抵抗器・洗浄機・遠心分離機・蒸留機・電解分離機・化学反応機・発電機を装着できます。組立機の内部レシピは基礎部品用です。レシピの組み合わせが循環すると新規加工を停止します。モジュールの中に別のモジュールを入れることはできません。</p>
 <div class="note">初期状態では、製品は右の出力欄で止まります。チェストや倉庫に送る場合は、右の面設定で出力面を選び、自動搬出をONにします。精錬機で発生する液体XPはモジュールの外側に流体パイプをつないで回収できます。</div>
 <div class="eyebrow">PHASE 02　/　WIRED STORAGE</div>
 <h2 id="xp"><span>01</span>精錬機から流体パイプで回収する</h2>
@@ -967,4 +981,4 @@ sheet+='''</tbody></table></div>
 <div class="note">信号発電機1台と粉砕機1台を作るなら、丸石16個、板材8枚、銅インゴット6個、ブルーストーンダスト1個、火打石1個、レバー2本を用意。レバーはクラフト用と発電用に1本ずつ使います。</div>
 <footer>MTNO　/　基礎工業　·　20 tick/s 換算　·　機械本体の圧縮には同一品9台を作業台に並べます。</footer></main></body></html>'''
 (project/'docs').mkdir(exist_ok=True)
-(project/'docs/MTNO-alpha.29-Guide.html').write_text(sheet,encoding='utf8')
+(project/'docs/MTNO-alpha.30-Guide.html').write_text(sheet,encoding='utf8')
