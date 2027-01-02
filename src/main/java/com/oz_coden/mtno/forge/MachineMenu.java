@@ -160,6 +160,10 @@ final class MachineMenu extends AbstractContainerMenu {
             if(module?id>=32:id==29)return t.claim(player);
             t.cycle();return true;
         }
+        if((kind().fluidProcess()||kind()==Kind.HEATER)&&id==StockLink.ORDER_ONLY)
+            return m.link.button(id,getCarried());
+        if((kind().industrial()||kind().fluidProcess())&&(id==0||id==30||id==31)
+                &&(m.hasOrder()||m.link.orders()))return false;
         if(kind().fluidProcess()){
             if(id==0){m.mode=(m.mode+1)%(kind()==Kind.DISTILLER?3:2);m.fluidJob.reset();return true;}
             if(id==30){m.fluidJob.nextCap();return true;}

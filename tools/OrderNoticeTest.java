@@ -41,6 +41,17 @@ public final class OrderNoticeTest {
                     ||!counts.getKey().equals("gui.mtno.jobs.counts")||counts.getArgs().length!=3
                     ||!(info.get(3).getContents() instanceof TranslatableContents fluid)
                     ||!fluid.getArgs()[1].toString().equals("7000"))throw new AssertionError(info);
+            var gas=new TerminalPackets.Quote(2,"mtno:fluid/oxygen",512000,19,List.of(
+                    TerminalMenu.jobText("summaryMB",512000,512000,0),TerminalMenu.jobText("hu",item,640)));
+            gas.write(wire);
+            var parsed=TerminalPackets.Quote.read(wire);
+            if(!parsed.recipe().equals(gas.recipe())||parsed.quantity()!=512000||parsed.lines().size()!=2
+                    ||wire.isReadable())throw new AssertionError(parsed);
+            var totals=TerminalPackets.emptyStats();
+            totals[14]=java.math.BigInteger.valueOf(25);
+            new TerminalPackets.Stats(2,totals,List.of(),false).write(wire);
+            var state=TerminalPackets.Stats.read(wire);
+            if(!java.util.Arrays.equals(state.values(),totals)||wire.isReadable())throw new AssertionError(state);
             System.out.println("Order notice, quote and queue round trips passed");
         }finally{wire.release();}
     }

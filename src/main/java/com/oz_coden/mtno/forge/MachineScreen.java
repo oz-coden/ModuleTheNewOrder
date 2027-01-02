@@ -199,6 +199,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         }
     }
     private int button(double x,double y,int mouse){
+        if(mouse==0&&hasShiftDown()&&MODE.hover(x,y)&&(menu.kind().fluidProcess()||menu.kind()==Kind.HEATER))return StockLink.ORDER_ONLY;
         if(mouse==0&&menu.quoted()&&STOCK.hover(x,y))return 38;
         if(menu.kind()==Kind.CENTRIFUGE&&MODE.hover(x,y))return mouse==1?29:28;
         if(menu.kind().fluidProcess()){
@@ -484,7 +485,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             g.drawString(font,tr("hu_tip"),10,42,DIM,false);
             g.drawString(font,"10 BE  →  8 HU",10,57,GOLD,false);
             g.drawString(font,(2L*com.oz_coden.mtno.Tuning.quarters(grade.tier())*grade.copies())+" HU/t max",10,71,AQUA,false);
-            g.drawCenteredString(font,tr(menu.value(5)==0?"heater_on":"heater_off"),MODE.center(),94,WHITE);
+            g.drawCenteredString(font,tr(menu.link(0)==StockLink.ORDERS?"jobs.only":menu.value(5)==0?"heater_on":"heater_off"),MODE.center(),94,WHITE);
         }else if(menu.kind().fueled()){
             if(menu.kind().tank())g.drawString(font,menu.value(9)+" mB",10,19,AQUA,false);
             if(menu.kind()==Kind.THERMAL)g.drawString(font,tr("plant.heat"),10,19,AQUA,false);
@@ -498,7 +499,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             g.drawCenteredString(font,menu.value(1)/10+"%",103,42,WHITE);
             if(menu.kind().fluidProcess()){
                 int mode=menu.value(5);
-                key(g,MODE,mx-leftPos,my-topPos,flowName(menu.kind(),mode),true);
+                key(g,MODE,mx-leftPos,my-topPos,menu.link(0)==StockLink.ORDERS?tr("jobs.only").getString():flowName(menu.kind(),mode),true);
                 key(g,TUNE[0],mx-leftPos,my-topPos,capLabel(menu.value(9))+" mB",false);
                 g.drawCenteredString(font,tr("flux"),235,5,WHITE);
                 String[] formula=menu.kind()==Kind.DISTILLER?
@@ -578,6 +579,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private String compact(int amount){return amount>=32767?"32k+":Integer.toString(amount);}
     private Component hint(int id){
         if(id==28||id==29)return tr("side_help");
+        if((menu.kind().fluidProcess()||menu.kind()==Kind.HEATER)&&(id==0||id==StockLink.ORDER_ONLY))return tr("jobs.onlyTip");
         if(menu.kind().fluidProcess()&&(id==0||id==30))return tr(id==0?"aux":"stock_cap");
         if(id==32)return preview.isEmpty()?tr("invalid"):Component.literal("").append(preview.getHoverName()).append(" ×"+preview.getCount()+"  ").append(tr("start.tip"));
         if(id==0&&menu.kind().industrial())return tr(menu.kind()==Kind.HEATER?"heater_tip":"heat_mode");

@@ -15,13 +15,13 @@ import net.minecraftforge.network.simple.SimpleChannel;
 /** Clients select a row in an immutable revision. They never supply the item's
  * payload, count, controller position, or an authoritative crafting result. */
 final class TerminalPackets {
-    private static final String VERSION="18";
+    private static final String VERSION="19";
     private static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MTNO.ID,"storage"),()->VERSION,VERSION::equals,VERSION::equals);
     private static void putNumber(FriendlyByteBuf b,BigInteger n){b.writeByteArray(n.toByteArray());}
     private static BigInteger number(FriendlyByteBuf b){return new BigInteger(b.readByteArray(32));}
     static BigInteger[] emptyStats(){
-        BigInteger[] stats=new BigInteger[13];
+        BigInteger[] stats=new BigInteger[17];
         Arrays.fill(stats,BigInteger.ZERO);
         return stats;
     }

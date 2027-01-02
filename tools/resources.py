@@ -494,18 +494,32 @@ for key,ja,en in [
  ('message.lowFluid','1,000 mB 必要','Need 1,000 mB')]:
     lang['gui.mtno.'+key]=(ja,en)
 for key,jp,en in [
+ ('auto','自動経路 • 最大倍率を優先','Auto route • highest ore yield first'),
+ ('autoTip','指定は新規1個、Shiftで8個','Order 1 new item, Shift for 8'),
+ ('fluidTip','1 B = 1,000 mB • Shiftで8 B','1 B = 1,000 mB • Shift for 8 B'),
+ ('unitTip','単位ボタンで B / mB を切替','Click the unit to switch B / mB'),
+ ('summaryMB','指定%s → %s mB（余り%s）','Need %s → %s mB (+%s)'),
+ ('heat','熱量','Heat'),('hu','%s %s HU','%s %s HU'),
+ ('shortage','不足　%s','Missing: %s'),('needHeater','熱量または熱抵抗器が必要','Supply heat or a resistive heater'),
+ ('trace','副産物は分離完了時に確定','Trace output depends on separator residue'),
+ ('deliver','納品予定','To be deposited'),
+ ('only','発注専用','Orders only'),('onlyTip','Shift＋クリックで発注専用を切替','Shift-click to toggle orders only'),
  ('quote','見積もり','Quote'),('list','注文一覧','Orders'),('update','再計算','Update'),('qty','生産個数','Quantity'),
  ('pick','左の製品を選択','Select a product'),('input','個数を入力し再計算','Edit qty & update'),('help','Shift で8回分','Shift for 8 runs'),
  ('queue','注文 %s / 16','Jobs %s / 16'),('choose','注文を選択','Select an order'),('cancel','Shift＋取消','Shift + Cancel'),
- ('confirm','予約して発注','Reserve & order'),('preview','見積もりを確認','Review quote'),('limit','上限 512個・512工程','Max 512 units / steps'),
+ ('confirm','予約して発注','Reserve & order'),('preview','見積もりを確認','Review quote'),('limit','上限 512個または512 B・512工程','Max 512 items or buckets / 512 steps'),
  ('queued','設備待ち','Waiting for worker'),('running','加工中','Running'),('deposit','納品待ち・空きを確認','Waiting for output space'),
  ('refund','返却待ち・空きを確認','Waiting for refund space'),('power','電力待ち','No power'),('held','予約・加工済み','Held materials and products'),
  ('counts','稼働 %s・設備待ち %s・前工程待ち %s','Assigned %s / Ready %s / Blocked %s'),
  ('next','次に必要な設備　%s 以上','Next required worker: %s or higher'),
  ('summary','指定%s → %s個（余り%s）','Need %s → %s (+%s)'),('worker','%s  %s%%  %s','%s  %s%%  %s'),
- ('item','%s ×%s','%s ×%s'),('fluid','%s用の流体 %s mB','Fluid for %s: %s mB'),('stage','%s → %s','%s → %s'),
+ ('item','%s ×%s','%s ×%s'),('fluid','%s %s mB','%s %s mB'),('stage','%s → %s','%s → %s'),
  ('total','%s工程・T1換算 %s BE','%s steps / %s BE at T1'),('claim','予約する材料','Materials to reserve'),('route','工程と最低Tier','Steps and min. tier')]:
     lang['gui.mtno.jobs.'+key]=(jp,en)
+lang['gui.mtno.shared.limits']=('統合セル上限','Shared limits')
+lang['gui.mtno.shared.scope']=('倉庫全体の統合セルに対する上限。専用セルは対象外。','Limits apply to unified cells across this network.')
+lang['gui.mtno.shared.steps']=('±5%、Shiftで±25%。100%で制限なし。','±5%, Shift for ±25%. 100% disables the limit.')
+lang['gui.mtno.shared.keep']=('上限を下げても既存の在庫は保持します。','Existing stock stays intact. Dedicated cells are exempt.')
 for key,jp,en in [
  ('message.queued','予約完了','Order queued'),('message.returned','返却処理','Returning items'),('message.queueFull','注文上限16件','Queue full (16)'),
  ('order.help','製作 • 製品を選んで数量と必要な材料を確認','Craft • select a product for an estimate'),

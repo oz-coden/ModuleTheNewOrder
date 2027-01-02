@@ -13,7 +13,7 @@ public final class JobGraph<K> {
             Objects.requireNonNull(machine);
             inputs=Map.copyOf(inputs);
             outputs=Map.copyOf(outputs);
-            if(tier<1||tier>7||inputs.isEmpty()||outputs.isEmpty()
+            if(tier<1||tier>7||inputs.isEmpty()&&machine!=Kind.HEATER||outputs.isEmpty()
                     ||inputs.values().stream().anyMatch(n->n<=0)||outputs.values().stream().anyMatch(n->n<=0))
                 throw new IllegalArgumentException("Invalid step");
         }

@@ -49,20 +49,25 @@ final class JobDesk {
         TicketPlan old=proposal;
         Quote prev=view;
         proposal=null;view=null;watching=false;
-        var recipe=resolve(player,path);
+        boolean auto=IndustrialOrders.industrial(path);
+        var target=auto?IndustrialOrders.target(path):null;
+        boolean fluid=target!=null&&TicketPlan.fluid(target);
+        int max=fluid?IndustrialOrders.MAX_MB:512;
+        var recipe=auto?null:resolve(player,path);
         int qty=index;
         boolean submit=kind==CONFIRM;
         String message=null;
         if(!g.valid())message="network";
-        else if(recipe==null)message="recipe";
+        else if(recipe==null&&target==null)message="recipe";
         else if(submit){
             if(prev==null||old==null||prev.token()!=index||source!=g.controller||!prev.recipe().equals(path))message="changed";
             else qty=prev.quantity();
-        }else if(index==-1||index==-8)qty=-index*recipe.getResultItem(player.level().registryAccess()).getCount();
-        if(message==null&&(qty<=0||qty>512))message="complex";
+        }else if(index==-1||index==-8)qty=-index*(fluid?1000:auto?1:recipe.getResultItem(player.level().registryAccess()).getCount());
+        if(message==null&&(qty<=0||qty>max))message="complex";
         List<Component> lines=new ArrayList<>();
         if(message==null){
-            var plan=new CraftPlan(player.level(),menu,new Bank(g,Medium.ITEM),g,null).quote(recipe,qty,g);
+            var plan=auto?new IndustrialOrders(g,player.level()).quote(target,qty,menu.diagnostics):
+                    new CraftPlan(player.level(),menu,new Bank(g,Medium.ITEM),g,null).quote(recipe,qty,g);
             if(plan==null){
                 message=submit?"changed":"missing";
                 lines.addAll(menu.diagnostics);
@@ -76,20 +81,27 @@ final class JobDesk {
                     proposal=plan;source=g.controller;message=null;
                 }
                 lines.add(TicketPlan.label(plan.target()));
-                lines.add(jobText("summary",qty,plan.made(),plan.made()-qty));
+                lines.add(jobText(fluid?"summaryMB":"summary",qty,plan.made(),plan.made()-qty));
                 long energy=0;
                 Map<Component,Integer> route=new LinkedHashMap<>();
                 for(var step:plan.steps()){
                     var machine=step.machine();
-                    energy+=(long)machine.power*machine.ticks;
+                    energy+=machine==com.oz_coden.mtno.Kind.HEATER?
+                            (5L*step.outputs().get(TicketPlan.heat())+3)/4:(long)machine.power*machine.ticks;
                     var name=MTNO.item(machine.key(step.tier())).getDescription();
                     route.merge(jobText("stage",name,TicketPlan.label(step.outputs().keySet().stream()
-                        .filter(k->!net.minecraft.world.item.ItemStack.of(k).is(net.minecraft.world.item.Items.BUCKET))
+                        .filter(k->TicketPlan.medium(k)!=Medium.ITEM||!net.minecraft.world.item.ItemStack.of(k).is(net.minecraft.world.item.Items.BUCKET))
                         .findFirst().orElse(step.outputs().keySet().iterator().next()))),1,Integer::sum);
                 }
                 lines.add(jobText("total",plan.steps().size(),energy));
                 lines.add(jobText("claim"));
-                plan.reserved().forEach((k,n)->lines.add(jobText(TicketPlan.fluid(k)?"fluid":"item",TicketPlan.label(k),n)));
+                plan.reserved().forEach((k,n)->lines.add(TicketPlan.amount(k,n)));
+                if(auto||plan.steps().stream().anyMatch(step->step.outputs().keySet().stream().anyMatch(k->TicketPlan.medium(k)!=Medium.ITEM)||step.machine()==com.oz_coden.mtno.Kind.CENTRIFUGE)){
+                    lines.add(jobText("deliver"));
+                    plan.delivery().forEach((k,n)->lines.add(TicketPlan.amount(k,n)));
+                    if(plan.steps().stream().anyMatch(step->step.machine()==com.oz_coden.mtno.Kind.CENTRIFUGE))
+                        lines.add(jobText("trace"));
+                }
                 lines.add(jobText("route"));
                 route.forEach((k,n)->lines.add(jobText("item",k,n)));
             }
@@ -98,7 +110,7 @@ final class JobDesk {
         if(lines.size()>128){
             proposal=null;lines.subList(127,lines.size()).clear();lines.add(jobText("limit"));
         }
-        view=new Quote(menu.containerId,path,Math.max(1,Math.min(qty,512)),proposal==null?0:++sequence,List.copyOf(lines));
+        view=new Quote(menu.containerId,path,Math.max(1,Math.min(qty,max)),proposal==null?0:++sequence,List.copyOf(lines));
         return null;
     }
 }

@@ -47,12 +47,18 @@ public final class JobRun<K> {
     }
     /** At most seven tier heads are examined, irrespective of the trace length. */
     public int next(Kind kind,int tier){
+        return next(kind,tier,step->true);
+    }
+    public int next(Kind kind,int tier,java.util.function.Predicate<Step<K>> accepts){
         var tiers=heads.get(kind);
         if(tiers==null)return -1;
         int best=Integer.MAX_VALUE;
         for(int t=1;t<=Math.min(7,tier);t++){
             var queue=tiers.get(t);
-            if(queue!=null&&!queue.isEmpty())best=Math.min(best,queue.first());
+            if(queue!=null)for(int i:queue){
+                if(i>=best)break;
+                if(accepts.test(graph.steps.get(i))){best=i;break;}
+            }
         }
         return best==Integer.MAX_VALUE?-1:best;
     }
@@ -65,11 +71,14 @@ public final class JobRun<K> {
         return first==Integer.MAX_VALUE?-1:first;
     }
     public int assign(UUID id,Kind kind,int tier,int capacity){
+        return assignReady(id,next(kind,tier),capacity);
+    }
+    public int assignReady(UUID id,int first,int capacity){
         if(capacity<1||leases.containsKey(Objects.requireNonNull(id)))return 0;
-        int first=next(kind,tier);
         if(first<0)return 0;
         var step=graph.steps.get(first);
         var group=groups.get(step);
+        if(group==null||first!=group.first())return 0;
         int[] units=new int[Math.min(group.size(),capacity)];
         index(step).remove(first);
         for(int i=0;i<units.length;i++)units[i]=group.pollFirst();
@@ -102,6 +111,11 @@ public final class JobRun<K> {
         waiting-=units.length;
         active+=units.length;
     }
+    public Step<K> leasedStep(UUID id){
+        var units=leases.get(id);
+        return units==null?null:graph.steps.get(units[0]);
+    }
+    public int copies(UUID id){var units=leases.get(id);return units==null?0:units.length;}
     public boolean finish(UUID id){
         var units=leases.remove(id);
         if(units==null)return false;

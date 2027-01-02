@@ -19,7 +19,8 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     private static final String[] UNITS={"SU","BE","mB","HU"};
     private record Entry(ItemStack icon,BigInteger amount,int index,String recipe,Component ingredients){}
     private final List<Entry> catalog=new ArrayList<>(),visible=new ArrayList<>();
-    private boolean wide,itemsOnly,meters;
+    private boolean wide,itemsOnly,meters,limits;
+    private int meterTop(int i){return menu.hasBench()?37+20*i:23+24*i;}
     private int sort;
     private boolean bench(){return !crafting&&!factory&&!wide&&!liquid&&!meters&&menu.hasBench();}
     private int columns(){return wide&&!factory?15:9;}
@@ -42,7 +43,8 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
     }
     private void fluidIcon(GuiGraphics g,Entry entry,int x,int y){
-        var f=ForgeAccess.fluid(new net.minecraft.resources.ResourceLocation(entry.recipe));
+        var fluidId=entry.recipe.replace(IndustrialOrders.FLUID,"mtno:");
+        var f=ForgeAccess.fluid(new net.minecraft.resources.ResourceLocation(fluidId));
         if(f==null)return;
         if(fillable(entry.recipe))g.renderItem(new ItemStack(f.getBucket()),x,y);
         else{
@@ -51,7 +53,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             g.fill(x+3,y+2,x+13,y+13,0xff11202f);
             g.fill(x+3,y+4,x+13,y+13,color);
             g.fill(x+4,y+3,x+6,y+9,0xaaffffff);
-            var id=entry.recipe;
+            var id=fluidId;
             String sign=switch(id){
                 case "mtno:oxygen"->"O";
                 case "mtno:hydrogen"->"H";
@@ -195,6 +197,18 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         g.renderComponentTooltip(font,lines,x,y);
     }
     private EditBox quantity;
+    private boolean buckets=true;
+    private boolean fluidOrder(){return menu.desk.view!=null&&menu.desk.view.recipe().startsWith(IndustrialOrders.FLUID);}
+    private int requested(){
+        if(quantity.getValue().isEmpty())return 0;
+        int n=Integer.parseInt(quantity.getValue());
+        return fluidOrder()&&buckets?n*1000:n;
+    }
+    private void setQuantity(int amount){
+        if(fluidOrder()&&amount%1000!=0)buckets=false;
+        quantity.setWidth(fluidOrder()?35:58);
+        quantity.setValue(Integer.toString(fluidOrder()&&buckets?amount/1000:amount));
+    }
     private boolean tracking;
     private int offset;
     private UUID highlighted;
@@ -205,7 +219,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         m.desk.view=q;
         if(Minecraft.getInstance().screen instanceof TerminalScreen screen){
             screen.tracking=false;screen.wide=false;screen.offset=0;screen.page=0;screen.dirty=true;
-            screen.quantity.setValue(Integer.toString(q.quantity()));screen.expires=0;
+            screen.setQuantity(q.quantity());screen.expires=0;
         }
     }
     static void receive(Orders q){
@@ -230,11 +244,11 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
     }
     private void estimate(){
         var q=menu.desk.view;
-        if(q!=null&&!quantity.getValue().isEmpty())request(TerminalMenu.QUOTE,Integer.parseInt(quantity.getValue()),q.recipe());
+        if(q!=null&&!quantity.getValue().isEmpty())request(TerminalMenu.QUOTE,requested(),q.recipe());
     }
     private boolean confirmable(){
         var q=menu.desk.view;
-        return q!=null&&q.token()!=0&&Integer.toString(q.quantity()).equals(quantity.getValue());
+        return q!=null&&q.token()!=0&&q.quantity()==requested();
     }
     private boolean deskClick(double x,double y,int mouse){
         if(mouse!=0)return true;
@@ -245,6 +259,13 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             if(hit(x,y,182,194,106)&&selectedJob()!=null&&hasShiftDown())
                 request(TerminalMenu.CANCEL_JOB,0,highlighted.toString());
         }else{
+            if(fluidOrder()&&hit(x,y,219,41,22)){
+                int n=requested();
+                if(buckets&&n<=999999||!buckets&&n%1000==0){
+                    buckets=!buckets;setQuantity(n);
+                }
+                return true;
+            }
             if(hit(x,y,243,41,45))estimate();
             if(hit(x,y,182,194,106)&&confirmable()){
                 var q=menu.desk.view;menu.desk.view=null;
@@ -262,6 +283,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if(tracking){
             clipped(g,net.minecraft.Util.getMillis()<expires?feedback():tr("jobs.queue",jobs().size()),182,45,106,AQUA);
         }else{
+            if(fluidOrder())button(g,219,41,22,Component.literal(buckets?"B":"mB"),false,x,y);
             button(g,243,41,45,tr("jobs.update"),false,x,y);
             if(menu.desk.view==null){
                 clipped(g,tr("jobs.pick"),182,70,106,AQUA);
@@ -374,13 +396,20 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         addRenderableWidget(amount);
         String old=quantity==null?"1":quantity.getValue();
         quantity=new EditBox(font,leftPos+182,topPos+42,58,14,tr("jobs.qty"));
-        quantity.setMaxLength(3);quantity.setFilter(v->v.matches("[0-9]{0,3}"));
-        quantity.setValue(old);quantity.setVisible(false);addRenderableWidget(quantity);
+        quantity.setMaxLength(6);quantity.setFilter(v->v.matches("[0-9]{0,6}"));
+        quantity.setValue(old);if(fluidOrder())quantity.setWidth(35);quantity.setVisible(false);addRenderableWidget(quantity);
         dirty=true;
     }
     private void catalog(){
         if(!catalog.isEmpty()||minecraft.level==null)return;
         var level=minecraft.level;
+        for(var name:IndustrialOrders.fluids()){
+            var id=IndustrialOrders.FLUID+name;
+            catalog.add(new Entry(ItemStack.EMPTY,BigInteger.valueOf(1000),-2,id,
+                    TicketPlan.label(TicketPlan.liquid(name))));
+        }
+        for(var item:IndustrialOrders.products(level))
+            catalog.add(new Entry(new ItemStack(item),BigInteger.ONE,-1,IndustrialOrders.id(item),tr("jobs.auto")));
         List<CraftingRecipe> entries=new ArrayList<>(ProcessOrder.all());
         for(var recipe:level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING))
             if(ProcessOrder.get(recipe.getId())==null&&Order.supported(recipe))entries.add(recipe);
@@ -417,7 +446,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             }
         }else if(crafting){
             catalog();
-            for(Entry e:catalog)if(matches(e.icon,text)||e.recipe.contains(text))visible.add(e);
+            for(Entry e:catalog)if((e.index==-2?e.ingredients.getString().toLowerCase(Locale.ROOT).contains(text):matches(e.icon,text))||e.recipe.contains(text))visible.add(e);
         }else{
             for(int i=0;i<menu.rows.size();i++){
                 Row r=menu.rows.get(i);
@@ -474,6 +503,17 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         if(!crafting&&hit(x,y,215,1,38)){itemsOnly=!itemsOnly;page=0;dirty=true;return true;}
         if(!crafting&&!wide&&hit(x,y,182,174,105)){liquid=!liquid;liquidPage=0;return true;}
         if(!wide&&!liquid&&menu.hasBench()&&hit(x,y,182,19,105)){meters=!meters;return true;}
+        if(!crafting&&!wide&&!liquid&&!bench()&&button==0){
+            if(hit(x,y,182,119,105)){limits=!limits;return true;}
+            if(limits)for(int i=0;i<4;i++){
+                int top=meterTop(i);
+                if(hit(x,y,221,top,16)||hit(x,y,271,top,16)){
+                    int action=x<240?TerminalMenu.CAP_DOWN:TerminalMenu.CAP_UP;
+                    request(action+(hasShiftDown()?2:0),i,"");
+                    return true;
+                }
+            }
+        }
         if(bench()&&x>=177&&y>=36&&y<149)return super.mouseClicked(mx,my,button);
         if(!wide&&liquid&&x>=178&&y>=18&&y<174){
             if(hit(x,y,182,150,24))liquidPage=Math.max(0,liquidPage-1);
@@ -496,7 +536,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 if(crafting){
                     if(wide){wide=false;dirty=true;page=0;}
                     tracking=false;menu.desk.view=null;
-                    request(TerminalMenu.QUOTE,hasShiftDown()?-8:-1,e.recipe);
+                    buckets=true;request(TerminalMenu.QUOTE,hasShiftDown()?-8:-1,e.recipe);
                 }
                 else request(button==1?(hasShiftDown()?TerminalMenu.UNIFY:TerminalMenu.ONE):TerminalMenu.STACK,e.index,"");
             }
@@ -574,10 +614,10 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                 if(row.icon.is(selected))g.fill(x-1,y-1,x+16,y+16,0xff28616b);
                 if(f.goal()>0)g.fill(x-1,y-1,x+16,y+1,f.paused()?DIM:f.stock()>=f.goal()?AQUA:GOLD);
             }
-            if(!crafting&&!factory&&row.index<0)fluidIcon(g,row,x,y);
+            if(!factory&&(!crafting&&row.index<0||row.index==-2))fluidIcon(g,row,x,y);
             else{g.renderItem(row.icon,x,y);g.renderItemDecorations(font,row.icon,x,y,"");}
             g.pose().pushPose();g.pose().translate(x+16,y+10,250);g.pose().scale(.67f,.67f,1);
-            String amount=row.amount.signum()<0?"∞":compact(row.amount);
+            String amount=row.index==-2?"1B":row.recipe.startsWith(IndustrialOrders.ITEM)?"A":row.amount.signum()<0?"∞":compact(row.amount);
             g.drawString(font,amount,-font.width(amount),0,WHITE,true);
             g.pose().popPose();
         }
@@ -626,7 +666,14 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             clipped(g,tr("bench.hint"),182,120,105,DIM);
         }else{
         for(int i=0;i<4;i++){
-            int top=menu.hasBench()?37+20*i:23+24*i;
+            int top=meterTop(i);
+            if(limits){
+                clipped(g,tr("meter."+i),182,top+4,38,ACCENTS[i]);
+                button(g,221,top,16,Component.literal("−"),false,x,y);
+                button(g,271,top,16,Component.literal("+"),false,x,y);
+                g.drawCenteredString(font,s[13+i]+"%",254,top+4,WHITE);
+                continue;
+            }
             BigInteger used=s[4+i*2],cap=s[5+i*2];
             g.drawString(font,tr("meter."+i),182,top,ACCENTS[i],false);
             String label=compact(used)+"/"+compact(cap);
@@ -634,7 +681,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             g.fill(182,top+12,287,top+15,0xff0b1620);
             if(cap.signum()>0)g.fill(182,top+12,182+used.multiply(BigInteger.valueOf(105)).divide(cap).intValue(),top+15,ACCENTS[i]);
         }
-        g.drawString(font,tr("available",s[2],s[3]),182,121,DIM,false);
+        button(g,182,119,105,tr(limits?"meters":"shared.limits"),limits,x,y);
         g.drawString(font,tr("liquid_xp",compact(s[12])),182,139,0xffb8ed77,false);
         }
         button(g,182,155,50,tr("xp_in"),false,x,y);button(g,235,155,52,tr("xp_out"),false,x,y);
@@ -661,7 +708,9 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
         }
         if(factory){factoryTip(g,x,y,mx,my);return;}
         Entry e=entry(mx,my);
-        if(e!=null&&!crafting&&e.index<0){
+        if(e!=null&&crafting&&e.index==-2){
+            g.renderComponentTooltip(font,List.of(e.ingredients,tr("jobs.fluidTip"),tr("jobs.unitTip")),x,y);
+        }else if(e!=null&&!crafting&&e.index<0){
             var fluid=ForgeAccess.fluid(new net.minecraft.resources.ResourceLocation(e.recipe));
             if(fluid==null)return;
             List<Component> lines=new ArrayList<>();
@@ -673,7 +722,7 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
             g.renderComponentTooltip(font,lines,x,y);
         }else if(e!=null){
             List<Component> tips=new ArrayList<>(getTooltipFromContainerItem(e.icon));
-            tips.add(tr(crafting?"craft.tip":"take.tip",e.amount));
+            tips.add(crafting&&e.recipe.startsWith(IndustrialOrders.ITEM)?tr("jobs.autoTip"):tr(crafting?"craft.tip":"take.tip",e.amount));
             if(!crafting&&!e.icon.is(MaterialTags.canonical(e.icon)))tips.add(tr("unify.tip"));
             if(crafting)tips.addAll(font.split(e.ingredients,200).stream().map(line->{
                 StringBuilder s=new StringBuilder();
@@ -692,6 +741,8 @@ final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
                     Component.literal((fluidAmount(row).equals("∞")?"∞":row.amount().toString())+" mB"),
                     Component.literal(row.id().toString())),x,y);
             }
+        }else if(!wide&&!bench()&&!crafting&&(hit(mx,my,182,119,105)||limits&&mx>=182&&mx<=287&&my>=meterTop(0)&&my<117)){
+            g.renderComponentTooltip(font,List.of(tr("shared.scope"),tr("shared.steps"),tr("shared.keep")),x,y);
         }else if(!wide&&!bench()&&mx>=182&&mx<=287&&my>=(menu.hasBench()?37:21)&&my<117){
             int i=menu.hasBench()?(my-37)/20:(my-21)/24;
             g.renderComponentTooltip(font,List.of(Component.literal(menu.stats[4+i*2]+" "+UNITS[i]),

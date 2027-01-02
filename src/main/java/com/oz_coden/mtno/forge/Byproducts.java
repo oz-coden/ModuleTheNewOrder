@@ -39,6 +39,11 @@ final class Byproducts {
         }
         owner.setChanged();
     }
+    void collect(java.util.Map<CompoundTag,Integer> bonus){
+        if(pending==0)return;
+        bonus.merge(Bank.key(sample),Math.toIntExact(pending),Math::addExact);
+        pending=0;owner.setChanged();
+    }
     void flush(){
         if(pending<=0)return;
         long previous=pending;

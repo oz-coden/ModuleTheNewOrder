@@ -83,7 +83,29 @@ public final class CoreTest {
         check(batch.snapshot().bins().get("iron_dust").stock().intValueExact()==16);
     }
 
+    private static void sharedLimits() {
+        for(int limit=0;limit<=100;limit+=5)for(int held=0;held<=100;held++){
+            var ledger=new Ledger<String>();
+            var dedicated=ledger.attach(Map.of(),TEN,false);
+            ledger.attach(Map.of("stock",valueOf(held)),valueOf(100-held),false);
+            ledger.attach(Map.of(),valueOf(20),false);
+            ledger.limitShared(1,valueOf(limit));
+            int allowed=Math.max(0,limit-held);
+            check(ledger.free()==10+allowed && ledger.count("stock")==held);
+            check(ledger.put("new",150)==10+allowed && dedicated.used().equals(TEN));
+            check(ledger.free()==0 && ledger.put("more",1)==0);
+            check(ledger.take("stock",held)==held && ledger.free()==Math.min(limit,held));
+            check(ledger.take("new",150)==10+allowed && ledger.free()==10+limit);
+        }
+        var large=new Ledger<String>();
+        BigInteger huge=ONE.shiftLeft(80);
+        large.attach(Map.of("power",huge),huge,false);
+        large.limitShared(0,huge.add(TEN));
+        check(large.free()==10 && large.put("power",Long.MAX_VALUE)==10 && large.free()==0);
+    }
+
     public static void main(String[] args) {
+        sharedLimits();
         storage();
         machines();
         factory();

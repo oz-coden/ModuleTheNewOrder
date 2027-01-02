@@ -79,8 +79,28 @@ final class Bank {
         // Fill dedicated cells before drawing on shared space.
         for(boolean shared:new boolean[]{false,true})
             for(Node drive:grid.drives)attach(drive.cells,0,16,shared);
+        applyLimit(controller);
     }
-    /** Local migration never routes water into an infinite source. */
+    private void applyLimit(Node owner){
+        int percent=owner.limit(type);
+        if(percent==100)return;
+        BigInteger total=ZERO;
+        int start=disks.size();
+        for(int i=0;i<disks.size();i++){
+            Disk d=disks.get(i);
+            if(d.spec.medium!=null||d.recovery)continue;
+            start=Math.min(start,i);
+            total=total.add(d.spec.limit);
+        }
+        if(start<disks.size())ledger.limitShared(start,total.multiply(valueOf(percent)).divide(valueOf(100)).divide(type.cost));
+    }
+    static Bank staged(Medium type,Container target,Node owner){
+        var bank=new Bank(type,target);
+        bank.applyLimit(owner);
+        if(type==Medium.FLUID)for(int i=0;i<target.getContainerSize();i++)
+            if(target.getItem(i).getItem() instanceof Utility.WaterCell)bank.waterSink=true;
+        return bank;
+    }
     private Bank(Medium type,Container target){
         this.type=type;
         attach(target,0,target.getContainerSize(),false);
