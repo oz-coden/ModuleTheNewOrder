@@ -1,6 +1,6 @@
 # ModuleTheNewOrder · Phase 11.3
 
-Minecraft Java Edition 1.20.1 / Forge 47.3.0 / Java 17 用の工業 Mod。Mod ID は `mtno`、バージョンは `0.1.0-alpha.27` です。ブルーストーンを使う基礎機械、資源生成、有線・無線の共有倉庫、中間素材の自動製作、基礎モジュール、液体XPの回収に対応しています。画像付きの配置例と計算ツールは [操作ガイド](https://github.oz-coden.com/ModuleTheNewOrder/guide.html) に収録しています。
+Minecraft Java Edition 1.20.1 / Forge 47.3.0 / Java 17 用の工業 Mod。Mod ID は `mtno`、バージョンは `0.1.0-alpha.28` です。ブルーストーンを使う基礎機械、資源生成、有線・無線の共有倉庫、中間素材の自動製作、基礎モジュール、液体XPの回収に対応しています。画像付きの配置例と計算ツールは [操作ガイド](https://github.oz-coden.com/ModuleTheNewOrder/guide.html) に収録しています。
 
 **[ガイド一覧](https://github.oz-coden.com/ModuleTheNewOrder/)**　·　[ロードマップ](https://github.oz-coden.com/ModuleTheNewOrder/roadmap.html)　·　[機械図鑑](https://github.oz-coden.com/ModuleTheNewOrder/machines.html)　·　[数量試算](https://github.oz-coden.com/ModuleTheNewOrder/orders.html)
 
@@ -13,6 +13,14 @@ Minecraft Java Edition 1.20.1 / Forge 47.3.0 / Java 17 用の工業 Mod。Mod ID
 資源生成タブの成長コアを108種類に拡張しました。農林産物、鉱物・素材、生物由来を各4行に整理しています。コアの説明でT1定格の1個あたりの消費BEと所要時間を確認できます。成長コア図鑑では名称またはIDで全分類を検索できます。
 
 小麦の種、土、骨、ブルーストーンダストのコアを使い、骨を骨粉に加工すると成長基材の材料を自給できます。初回は各コアに必要な見本4個と成長基材を別途用意してください。シュルカーの殻やウィザースケルトンの頭蓋骨は1個160秒、エンチャントの瓶は80秒です。完成済みの部品とボス報酬のネザースターは生成対象外です。
+
+## alpha.28　注文の管理
+
+「注文一覧」で行にカーソルを合わせると、機械に割り当てた工程数、設備待ちの工程数、前工程待ちの工程数が分かります。空き設備を待つ工程があれば、先頭の工程に必要な機械と最低Tierも表示します。割り当て済みで進まないときは、各機械の電力待ち表示を確認してください。
+
+同じ機械・最低Tier・入出力の工程は、実行可能なものだけを圧縮機械の並列数までまとめます。例えば鉄板128枚から鉄線512本を作る場合、C1切断機1台は最大9枚ずつ加工します。最初の9枚の加工完了後、次の加工が終わる前に取り消すと、鉄線36本と鉄板119枚が戻ります。
+
+予約した資源はコントローラーが管理し、機械には作業の割り当てだけを渡します。切断された機械の割り当ては失効し、新しい割り当て後に古い機械が完了を通知しても受理しません。水・溶岩のバケツ充填に使う流体は mB 単位で予約・返却します。流体そのものの数量発注は開発予定です。
 
 ## Phase 11.0〜11.3　数量発注と注文キュー
 
@@ -71,7 +79,7 @@ Minecraft Java Edition 1.20.1 / Forge 47.3.0 / Java 17 用の工業 Mod。Mod ID
 
 **新規ワールド用です。** 専用セルの容量を従来の4分の1に変更しています。旧IDのブロックやアイテムの移行には対応していません。
 
-Forge 1.20.1 の `mods` に `mtno-1.20.1-0.1.0-alpha.27.jar` を入れます。専用サーバーを利用する場合は両側に同じ版を入れてください。JEI は任意です。レシピをゲーム内で調べるには、クライアントに [JEI 15.20.0.106（Forge 1.20.1）](https://modrinth.com/mod/jei/version/WTWP98yg) を追加してください。
+Forge 1.20.1 の `mods` に `mtno-1.20.1-0.1.0-alpha.28.jar` を入れます。専用サーバーを利用する場合は両側に同じ版を入れてください。JEI は任意です。レシピをゲーム内で調べるには、クライアントに [JEI 15.20.0.106（Forge 1.20.1）](https://modrinth.com/mod/jei/version/WTWP98yg) を追加してください。
 
 ## Phase 10.5　部品と技術ツリー
 
@@ -615,7 +623,7 @@ JDK 17 と Python 3.11 以降を使用します。Python の追加パッケー�
 ./gradlew runGameTestServer
 ```
 
-配布用ファイルは `build/libs/mtno-1.20.1-0.1.0-alpha.27.jar` です。GameTest は別のソースセット `src/gametest` から起動します。サーバー環境では Minecraft EULA の確認が必要です。ゲームテストの成功は263件すべてが実行され、合格したことをログで確認します。テスト用 Mod は配布 JAR に含まれません。
+配布用ファイルは `build/libs/mtno-1.20.1-0.1.0-alpha.28.jar` です。GameTest は別のソースセット `src/gametest` から起動します。サーバー環境では Minecraft EULA の確認が必要です。ゲームテストの成功は266件すべてが実行され、合格したことをログで確認します。テスト用 Mod は配布 JAR に含まれません。
 
 Gradle はコンパイルとリソース処理の前にレシピやテクスチャを生成します。Python の実行ファイル名は Windows で `python`、その他で `python3` です。`-Ppython=/path/to/python` で上書きできます。
 
@@ -628,7 +636,7 @@ python3 tools/generate.py
 python3 tools/tech_tree.py
 java core/Verify.java
 python3 tools/site.py
-python3 tools/check.py build/libs/mtno-1.20.1-0.1.0-alpha.27.jar
+python3 tools/check.py build/libs/mtno-1.20.1-0.1.0-alpha.28.jar
 ```
 
 `resources.py` はモデル、翻訳、作業台・かまど・溶鉱炉レシピ、ワールド生成・戦利品などを生成します。成長機の種類・時間・配色は `tools/growth.tsv` にあります。`resources.py` は `GrowthCatalog.java` も生成します。機械加工レシピは `Processes.java`、電力と加工時間はコアの `Kind.java`、`Scale.java`、`Tuning.java` などで定義しています。`tools/roadmap.py` は操作ガイドとロードマップの両方を再生成します。

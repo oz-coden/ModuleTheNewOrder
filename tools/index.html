@@ -27,7 +27,7 @@ footer{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;margin-top:0}
 @media(max-width:810px){.line{display:none}.cards{grid-template-columns:1fr;gap:12px}.cards a{padding:18px 14px;gap:10px}}
 </style></head><body>
 <div class="intro"><div class="hero"><div>
-<small>FORGE 1.20.1　/　0.1.0-alpha.27</small>
+<small>FORGE 1.20.1　/　0.1.0-alpha.28</small>
 <h1>Module<wbr>The<wbr>New<wbr>Order</h1>
 <p>レバーひとつで始める工場づくり。<br>最初の発電から、倉庫に注文を出す自動生産まで。</p></div>
 <div class="line" aria-hidden="true">{{item/iron_plate}} → {{block/t1_cutter_on}} → {{item/iron_wire}}</div>
@@ -40,14 +40,16 @@ footer{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;margin-top:0}
 <a href="orders.html">{{item/iron_wire}}<span><strong>数量試算</strong><span>鉄線を10本注文すると何本できる？　在庫と希望数を変えて、必要な材料と余りを計算。</span></span></a>
 </div>
 <h2>工場で困ったら</h2>
-<div class="links"><a href="guide.html#book">作業台のレシピ</a><a href="guide.html#phase105">技術ツリー</a><a href="guide.html#phase104">鉱石を5倍にする</a><a href="guide.html#phase107">倉庫と素材互換</a><a href="guide.html#orders27">注文の取消と再開</a></div>
+<div class="links"><a href="guide.html#book">作業台のレシピ</a><a href="guide.html#phase105">技術ツリー</a><a href="guide.html#phase104">鉱石を5倍にする</a><a href="guide.html#phase107">倉庫と素材互換</a><a href="guide.html#orders27">注文の進捗と取消</a></div>
 <details id="next"><summary>開発メモ　Phase 11.4 の設計案（未実装）</summary>
-<p>現在の数量発注を、流体・気体・熱を使う加工まで広げる計画です。以下は標準レシピを使った仕様案です。</p>
+<p>alpha.28ではバケツ充填の流体を mB で管理しています。次の段階では流体・気体を直接注文できるようにし、バケツ単位を初期値として mB にも切り替えられるようにする予定です。</p>
+<h3>加工経路の選び方</h3>
+<p>原石は利用可能な経路のうち、最も倍率の高いものを優先します。発注専用の機械では工程ごとにモードを自動選択し、通常運転では設定を維持します。最初は有線・無線でつながる直置き機械を対象にし、モジュール内の機械への割り当ては Phase 11.5 で扱います。</p>
 <h3>鉄粉50個を5倍化ルートで注文する場合</h3>
 <p>試薬と中間品の在庫がゼロなら、鉄の原石10個と水3,500 mB、熱640 HUが必要です。加工用の電力は別途供給します。水2,500 mBで原石を洗浄し、残り1,000 mBを蒸留。電解分離でできる酸素500 mBと水素1,000 mBを酸化・還元に使い切ります。</p>
 <p>鉄粉5個なら水1,250 mBと熱640 HUを使い、酸素450 mBと水素900 mBが余ります。両方の余りを同じ注文で使い回し、残量を倉庫に戻します。酸素・水素の在庫が足りていれば蒸留も電解も省きます。</p>
 <h3>予約と中断</h3>
-<p>発注時に現物の材料と熱をまとめて確保します。無限水源セルの対象は通常の水だけです。成長機の将来の収穫や発電・発熱の見込みは数えません。遠心分離の副産物は機械ごとの端数で変わるため、生成が確定してから加算します。</p>
+<p>発注時に現物の材料と熱をまとめて確保し、熱が不足したときは接続された熱抵抗器で不足分を作る工程を追加します。電力は外部から供給します。無限水源セルの対象は通常の水だけです。成長機の将来の収穫や未確定の廃熱は数えません。遠心分離の副産物は機械ごとの端数で変わるため、生成が確定してから加算します。副産物の破棄には明示的な設定が必要です。</p>
 <p>納品先が満杯なら注文内に保留し、空きができたら再開。取消時は未使用分と加工済みの全出力を返します。再起動後も同じ工程を二重に納品しないことをテストします。</p>
 </details>
 </main><footer><a href="https://github.com/oz-coden/ModuleTheNewOrder">GitHub</a><a href="https://github.com/oz-coden/ModuleTheNewOrder/blob/main/TESTS.md">動作確認記録</a></footer>

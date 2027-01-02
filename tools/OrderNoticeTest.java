@@ -28,13 +28,19 @@ public final class OrderNoticeTest {
                     List.of(Component.literal("Summary"),Component.translatable("gui.mtno.jobs.summary",10,12,2)));
             var lease=java.util.UUID.randomUUID();
             var orders=new TerminalPackets.Orders(1,List.of(new TerminalPackets.JobLine(lease,item,3,6,
-                    "running",List.of(item))));
+                    "running",List.of(item,TerminalMenu.jobText("counts",1,1,1),
+                            TerminalMenu.jobText("next",item),TerminalMenu.jobText("fluid",item,7000)))));
             quote.write(wire);orders.write(wire);
             var q=TerminalPackets.Quote.read(wire);
             var jobs=TerminalPackets.Orders.read(wire);
             if(q.token()!=7||q.quantity()!=10||q.lines().size()!=2||jobs.jobs().size()!=1||
                 !jobs.jobs().get(0).id().equals(lease)||jobs.jobs().get(0).done()!=3||wire.isReadable())
                 throw new AssertionError(q);
+            var info=jobs.jobs().get(0).info();
+            if(info.size()!=4||!(info.get(1).getContents() instanceof TranslatableContents counts)
+                    ||!counts.getKey().equals("gui.mtno.jobs.counts")||counts.getArgs().length!=3
+                    ||!(info.get(3).getContents() instanceof TranslatableContents fluid)
+                    ||!fluid.getArgs()[1].toString().equals("7000"))throw new AssertionError(info);
             System.out.println("Order notice, quote and queue round trips passed");
         }finally{wire.release();}
     }

@@ -4182,4 +4182,69 @@ public class Production {
             h.assertTrue(stock(d,Items.TORCH)==12&&stock(d,Items.STICK)==1&&stock(d,Items.OAK_PLANKS)==2,"Surplus not delivered");h.succeed();
         });
     }
+
+    @GameTest(template="empty")
+    public static void compactJobLease(GameTestHelper h){
+        var d=plantOrder(h,"t1_c1_cutter");
+        for(int i=0;i<2;i++)insert(h,3,new ItemStack(item("iron_plate"),64));
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,WIRE,512);
+        h.runAtTickTime(10,()->{
+            var c=h.getBlockEntity(p(3));var saved=c.saveWithoutMetadata();
+            var job=saved.getList("Queue",10).getCompound(0);
+            h.assertTrue(java.util.Arrays.equals(job.getIntArray("SequenceRuns"),new int[]{0,128})
+                    &&job.getList("Rules",10).size()==1,"Recipe trace was not compacted");
+            var lease=job.getList("Live",10).getCompound(0);
+            h.assertTrue(java.util.Arrays.equals(lease.getIntArray("UnitsRuns"),new int[]{0,9}),"Wrong worker batch");
+            c.load(saved);
+            var worker=h.getBlockEntity(p(2));worker.load(worker.saveWithoutMetadata());
+        });
+        h.runAtTickTime(32,()->{
+            t.execute(pl,TerminalMenu.JOBS,0,0,"");
+            h.assertTrue(t.jobDone(0)==9,"Compressed worker failed to resume");
+            t.execute(pl,TerminalMenu.CANCEL_JOB,0,0,t.jobId(0));
+            h.assertTrue(stock(d,item("iron_plate"))==119&&stock(d,item("iron_wire"))==36,"Partial batch refund");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void jobFluidPartialRefund(GameTestHelper h){
+        var d=wetWorkshop(h);insert(h,3,new ItemStack(Items.BUCKET));
+        fluid(h,4).fill(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA,8000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"probe:lava_batch",8);
+        h.assertTrue(used(d,1)==0&&used(d,0)==0,"Incomplete reservation");
+        h.runAtTickTime(32,()->{
+            var c=h.getBlockEntity(p(3));var saved=c.saveWithoutMetadata();
+            var job=saved.getList("Queue",10).getCompound(0);
+            h.assertTrue(job.getBoolean("FluidMB")&&job.getList("Claim",10).getCompound(1).getInt("N")==8000,"Wrong fluid unit");
+            c.load(saved);
+            t.execute(pl,TerminalMenu.JOBS,0,0,"");
+            h.assertTrue(t.jobDone(0)==1,"The same bucket was used in parallel");
+            t.execute(pl,TerminalMenu.CANCEL_JOB,0,0,t.jobId(0));
+        });
+        h.runAtTickTime(62,()->{
+            h.assertTrue(stock(d,Items.BUCKET)==1&&stock(d,Items.MAGMA_CREAM)==1&&used(d,1)==7000,"Incorrect remaining mB");
+            h.succeed();
+        });
+    }
+    @GameTest(template="empty")
+    public static void jobLegacyBucket(GameTestHelper h){
+        var d=wetWorkshop(h);insert(h,3,new ItemStack(Items.BUCKET));
+        fluid(h,4).fill(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.LAVA,3000),EXECUTE);
+        var pl=h.makeMockSurvivalPlayer();var t=(TerminalMenu)open(h,3,pl);
+        book(h,t,pl,"probe:lava_batch",3);
+        var c=h.getBlockEntity(p(3));var saved=c.saveWithoutMetadata();
+        var job=saved.getList("Queue",10).getCompound(0);
+        job.remove("FluidMB");job.remove("SequenceRuns");job.putIntArray("Sequence",new int[]{0,0,0});
+        job.getList("Claim",10).getCompound(1).putInt("N",3);
+        for(var tag:job.getList("Rules",10).getCompound(0).getList("In",10)){
+            var row=(CompoundTag)tag;
+            if(row.getCompound("K").contains("Fill"))row.putInt("N",1);
+        }
+        c.load(saved);c.load(c.saveWithoutMetadata());
+        t.execute(pl,TerminalMenu.CANCEL_JOB,0,0,t.jobId(0));
+        h.assertTrue(stock(d,Items.BUCKET)==1&&used(d,1)==3000,"Legacy conversion applied twice");
+        h.succeed();
+    }
 }

@@ -24,7 +24,7 @@ def technology():
     book=tech_tree.chart()
     names=dict(vanilla)
     pics={}
-    for key in set(book)|{i for r in book.values() for i in r['inputs']}:
+    for key in sorted(set(book)|{i for r in book.values() for i in r['inputs']}):
         if key in vanilla:continue
         names[key]=lang.get('item.mtno.'+key) or lang['block.mtno.'+key]
         pics[key]=icon(key)
@@ -192,13 +192,16 @@ nav a:hover{background:#204450}li{padding:4px 0;color:#d1e1eb}ol,ul{padding-left
 #hint14{color:#d4edea;padding:6px 0;margin-bottom:0;min-height:45px}
 @media(max-width:640px){#radio14{padding:10px}.map14{grid-template-columns:1fr;gap:6px}.map14 section{padding:10px 3px}.air14{display:inline-block;width:30px;vertical-align:middle;margin:0 12px}#route14{padding:3px}#toggle14{grid-template-columns:1fr}#toggle14 button{padding:6px 3px}}
 </style></head><body><main>
-<header>'''+icon('bluestone_dust')+'''<b>ModuleTheNewOrder</b><small>1.20.1 · Forge 47.3.0<br>0.1.0-alpha.27</small></header>
+<header>'''+icon('bluestone_dust')+'''<b>ModuleTheNewOrder</b><small>1.20.1 · Forge 47.3.0<br>0.1.0-alpha.28</small></header>
 <div class="eyebrow">PHASE 11.3　/　TECHNOLOGY　·　T1 – T7　·　C0 – C9</div>
 <h1>端末からの製作と技術ツリー</h1>
-<p>Minecraft Java 版 1.20.1、Forge 47.3.0、Java 17 用です。新しい試験環境でゲームとサーバーを終了し、両方の <code>mods</code> 内の旧版を <code>mtno-1.20.1-0.1.0-alpha.27.jar</code> に入れ替えます。</p>
+<p>Minecraft Java 版 1.20.1、Forge 47.3.0、Java 17 用です。新しい試験環境でゲームとサーバーを終了し、両方の <code>mods</code> 内の旧版を <code>mtno-1.20.1-0.1.0-alpha.28.jar</code> に入れ替えます。</p>
 <nav><a href="#orders27">数量と注文一覧</a><a href="#phase108">端末からの製作</a><a href="#phase107">倉庫と素材互換</a><a href="#phase105">技術ツリー</a><a href="#phase104">5倍化</a><a href="#phase10">溶融炉</a><a href="#phase97">JEIとセル</a><a href="#phase96">電力と成長</a><a href="#phase95">水源と発電</a><a href="#new15">機械の回収</a><a href="#power15">発電量</a><a href="#wireless">無線接続</a><a href="#factory">工場管理</a><a href="#buffers">容量設定</a><a href="#growth">成長機</a><a href="#lab">コア図鑑</a><a href="#lanes">行別強化</a><a href="#link10">倉庫連携</a><a href="#unified">統合倉庫</a><a href="#upgrade">3×3クラフト</a><a href="#scale">強化と圧縮</a><a href="#plan">中間素材の自動製作</a><a href="#module">基礎モジュール</a><a href="#xp">液体XP</a><a href="#store">倉庫と注文</a><a href="#wire">配管とセル</a><a href="#industry">基礎工業</a></nav>
 <div class="note"><b>新規ワールド用</b>　専用セルの容量が従来の4分の1になりました。旧版ワールドの移行には対応していません。クライアントとサーバーの版をそろえてください。</div>
 <h2 id="orders27">数量を指定して機械を連携させる</h2>
+<div class="note"><b>注文一覧で停滞の原因を調べる</b>
+<p>注文の行にカーソルを合わせます。「稼働」は機械に割り当て済みの工程数で、電力待ちも含みます。「設備待ち」は材料が揃った工程です。次に必要な機械の最低Tier、接続、入出力の空きを確認してください。「前工程待ち」は中間品ができると順に解除されます。</p>
+<p>たとえば鉄板128枚から鉄線512本を発注した場合、C1切断機1台なら最初は稼働9、設備待ち119、前工程待ち0。最初の9工程が完了して次の9工程が完了する前に取り消すと、鉄板119枚と鉄線36本が戻ります。</p></div>
 <section>'''+icon('t1_roller',True)+icon('t1_cutter',True)+'''<div><b>鉄線10本を新しく作る</b><p>基礎コントローラーにアイテムセル入りのドライブを接続。圧延機と切断機をそれぞれ倉庫に接続して給電し、鉄インゴット3個を預けます。機械は直置きで入出力を空にします。</p></div></section>
 <ol><li>「製作」で鉄線を選択。通常クリックは1回分、Shift＋クリックは8回分の初期値です。JEIの作業台カテゴリの「＋」も製作画面からは見積もりを開きます。</li>
 <li>右の個数を <b>10</b> にして「再計算」またはEnter。鉄板の在庫がなければ圧延3回と切断3回、計6工程。T1・カードなしで計240 BE、納品は12本、余りは2本です。既存の鉄線6本があれば納品後は18本になります。</li>
@@ -950,4 +953,4 @@ sheet+='''</tbody></table></div>
 <div class="note">信号発電機1台と粉砕機1台を作るなら、丸石16個、板材8枚、銅インゴット6個、ブルーストーンダスト1個、火打石1個、レバー2本を用意。レバーはクラフト用と発電用に1本ずつ使います。</div>
 <footer>MTNO　/　基礎工業　·　20 tick/s 換算　·　機械本体の圧縮には同一品9台を作業台に並べます。</footer></main></body></html>'''
 (project/'docs').mkdir(exist_ok=True)
-(project/'docs/MTNO-alpha.27-Guide.html').write_text(sheet,encoding='utf8')
+(project/'docs/MTNO-alpha.28-Guide.html').write_text(sheet,encoding='utf8')

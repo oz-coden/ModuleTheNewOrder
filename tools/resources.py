@@ -500,8 +500,10 @@ for key,jp,en in [
  ('confirm','予約して発注','Reserve & order'),('preview','見積もりを確認','Review quote'),('limit','上限 512個・512工程','Max 512 units / steps'),
  ('queued','設備待ち','Waiting for worker'),('running','加工中','Running'),('deposit','納品待ち・空きを確認','Waiting for output space'),
  ('refund','返却待ち・空きを確認','Waiting for refund space'),('power','電力待ち','No power'),('held','予約・加工済み','Held materials and products'),
+ ('counts','稼働 %s・設備待ち %s・前工程待ち %s','Assigned %s / Ready %s / Blocked %s'),
+ ('next','次に必要な設備　%s 以上','Next required worker: %s or higher'),
  ('summary','指定%s → %s個（余り%s）','Need %s → %s (+%s)'),('worker','%s  %s%%  %s','%s  %s%%  %s'),
- ('item','%s ×%s','%s ×%s'),('fluid','%s用の流体 ×%s杯','Fluid for %s ×%s'),('stage','%s → %s','%s → %s'),
+ ('item','%s ×%s','%s ×%s'),('fluid','%s用の流体 %s mB','Fluid for %s: %s mB'),('stage','%s → %s','%s → %s'),
  ('total','%s工程・T1換算 %s BE','%s steps / %s BE at T1'),('claim','予約する材料','Materials to reserve'),('route','工程と最低Tier','Steps and min. tier')]:
     lang['gui.mtno.jobs.'+key]=(jp,en)
 for key,jp,en in [
