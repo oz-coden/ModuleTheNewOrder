@@ -1,0 +1,76 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+group = 'com.oz_coden.mtno'
+version = '0.1.0-alpha.27'
+base.archivesName = "mtno-${minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+// Ship the portable code and catalogue in the mod itself, including IDE runs.
+sourceSets {
+    main {
+        java.srcDir 'core/src/main/java'
+        resources.srcDir 'core/src/main/resources'
+    }
+    gametest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    copyIdeResources = true
+    runs {
+        configureEach {
+            workingDirectory project.file("run/${name}")
+            property 'forge.logging.console.level', 'info'
+            mods {
+                mtno { source sourceSets.main }
+            }
+        }
+        client {}
+        server { args '--nogui' }
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', 'probe'
+            mods {
+                probe { source sourceSets.gametest }
+            }
+        }
+    }
+}
+
+repositories {
+    maven { url = 'https://maven.blamejared.com' }
+}
+dependencies {
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
+    if (project.hasProperty('withJei')) runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+tasks.named('jar').configure { finalizedBy 'reobfJar' }
+
+// Keep the generated JSON and textures out of Git. Checkouts and IDE runs
+// use the same generators as the offline documentation.
+def generateMtno = tasks.register('generateMtno', Exec) {
+    inputs.files('tools/generate.py', 'tools/resources.py', 'tools/Textures.java', 'tools/metals.tsv',
+                 'tools/growth.tsv', 'core/src/main/resources/mtno/technology.txt')
+    outputs.dirs('src/main/resources/assets/mtno', 'src/main/resources/data/forge',
+                 'src/main/resources/data/minecraft')
+    ['advancements', 'forge', 'loot_tables', 'recipes', 'worldgen'].each { folder ->
+        outputs.dir("src/main/resources/data/mtno/$folder")
+    }
+    workingDir projectDir
+    def python = providers.gradleProperty('python').getOrElse(
+        System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3')
+    commandLine python, '-X', 'utf8', 'tools/generate.py'
+}
+tasks.named('compileJava') { dependsOn generateMtno }
+tasks.named('processResources') { dependsOn generateMtno }

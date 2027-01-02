@@ -1,0 +1,88 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTNO ｜ 最初の発電機からT7組立機まで</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;scroll-padding-top:14px}
+body{margin:0;background:#0c151e;color:#eaf3fa;font:15px/1.7 system-ui,"Yu Gothic",sans-serif}
+main,header{max-width:1180px;margin:auto;padding:22px 3%}
+header{display:flex;align-items:center;gap:12px;border-bottom:1px solid #273845;font-weight:bold;letter-spacing:.02em}
+header small{margin-left:auto;text-align:right;font:12px/1.6 monospace}
+img{image-rendering:pixelated;width:32px;vertical-align:middle}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3.1vw,36px);line-height:1.4;letter-spacing:.01em}h2{font-size:23px;line-height:1.45}
+small,p,.muted{color:#adbfce}button,summary,label{cursor:pointer}button{font:inherit;color:inherit;border-radius:8px;background:#1b2b38;border:1px solid #304453;padding:7px 13px}
+button:hover,button:focus-visible,button[aria-current=true]{background:#153e46;border-color:#5de3c5;color:#83fae1}
+button:disabled{opacity:.4;cursor:default}button:focus-visible,summary:focus-visible{outline:2px solid #fff}
+.kicker{font:600 12px/1.8 monospace;letter-spacing:.14em;color:#6de3ca}.hero{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:8px 0 24px;flex-wrap:wrap}.hero p{margin-top:6px;font-size:14px}#resume{color:#092325;background:#71e8ce;border:0;font-weight:bold}
+.layout{display:grid;grid-template-columns:270px 1fr;gap:22px;align-items:start}
+aside,article,details.plan{background:#111f2c;border-radius:14px;border:1px solid #293b48;min-width:0}
+aside{padding:13px}.meter,.commands,footer{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.meter{font-size:13px}.meter b{color:#82ecd5}
+progress{accent-color:#69efd2;width:100%;height:10px;display:block;margin:10px 0 16px}
+nav{display:grid;gap:4px}nav button{text-align:left;display:flex;align-items:center;gap:9px;font-size:13px;background:transparent;border-color:transparent;padding:7px}
+nav small{font:12px monospace;display:block}nav b{margin-left:auto;color:#6eeed1}nav img{width:29px}
+footer{margin-top:12px;line-height:1.4;font-size:13px}footer button{background:none;font-size:12px;padding:4px 8px}
+article{padding:clamp(13px,2vw,26px);background:linear-gradient(150deg,#16313f,#111f2c 310px)}
+#stagehead{display:flex;align-items:center;gap:16px}#stagehead img{width:56px}#goal{margin-top:12px;color:#81efd8;font-weight:600}
+.task{border-top:1px solid #2b4050;padding:15px 0}.task:first-child{margin-top:16px}
+.task label{display:flex;align-items:flex-start;gap:10px;font-weight:bold;font-size:16px}.task p{font-size:14px;margin:5px 0 10px 31px}
+input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:#77efd5;margin:4px 0 0}
+.task:has(:checked) label{color:#7ed7c2}.links,.budget,.matrix{display:flex;flex-wrap:wrap;gap:6px}.task .links{margin-left:31px}
+.part,.matrix span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:5px 9px;background:#192e3b;max-width:100%;text-align:left}.part img,.matrix img{width:23px}
+.side{padding:14px;border-left:3px solid #eba859;background:#292932;border-radius:3px 10px 10px 3px;font-size:14px}.side b{color:#ffcb8d}.side p{margin:3px 0;color:#e2d9d1}.side .links:not(:empty){margin-top:10px}.commands{margin-top:17px}
+.plan{padding:16px 19px;margin:18px 0}summary{font-weight:bold}.plan p{font-size:14px;margin:12px 0}.matrix span{border-radius:7px}.matrix b{color:#7ee8cf}
+dialog{background:#0f1d28;color:inherit;border:1px solid #425769;border-radius:16px;width:min(780px,96vw);padding:0 15px 10px;max-height:93dvh;overflow:auto}dialog::backdrop{background:#03090fc9}
+#bar{position:sticky;top:0;background:#0f1d28;padding:11px 0;display:flex;justify-content:space-between;align-items:center;z-index:1}
+dialog p{font-size:14px}dialog h2{font-size:19px}#tree21 p{margin:6px 0}#tree21 summary{list-style:revert}
+@media(max-width:800px){.layout{grid-template-columns:1fr;gap:12px}nav{display:flex;overflow:auto;scrollbar-width:thin}nav button{min-width:max-content}nav img{width:24px}header,main{padding:14px 4%}header{font-size:13px}header small{font-size:10px}#stagehead img{width:41px}h2{font-size:20px}.task p,.task .links{margin-left:0}footer{margin-top:6px}.hero{gap:10px;margin-bottom:13px}.part{font-size:12px;padding:4px 7px}dialog{padding:0 7px 4px;max-width:98vw}#bar{padding:6px 1px}}
+</style>
+<header>__BLUE__ ModuleTheNewOrder <small>FORGE 1.20.1<br>ALPHA.27</small></header>
+<main>
+<div class="hero"><div><div class="kicker">SURVIVAL ROADMAP　 /　 01 — 10</div><h1>最初の発電機からT7組立機まで</h1><p>採掘と工業で進む、圧縮なしの一例。品名を押すと材料と必要な設備が見られます。</p></div><button id="resume">次の未完了へ ↓</button></div>
+<div class="layout"><aside><div class="meter"><span>工場の進み具合</span><b id="count"></b></div>
+<progress id="progress" aria-label="全体の進捗"></progress><nav aria-label="工程"></nav>
+<footer><small id="saved">このブラウザに保存</small><button id="reset">リセット</button></footer></aside>
+<article id="stage"><div id="stagehead"></div><p id="goal"></p><div id="tasks"></div><div class="side"></div><div class="commands"><button id="prev">← 前へ</button><button id="next">次へ →</button></div></article></div>
+<details class="plan" open><summary>強化キットの予算　合計20個</summary><p>各機種を1台ずつ使い回す想定。表示は最終的に必要なTier。残りの機種はT1で進められます。カード・セルの強化や増設分は含みません。</p>
+<div class="matrix">__MATRIX__</div><p>キットを押すと、このルートで使う個数をまとめて計算します。別のキットに余った部品は繰り越さないため、まとめて生産すると材料が余ることがあります。</p>
+<div class="budget">__BUDGET__</div></details>
+<p style="font-size:13px">チェックは手動で、ゲームの進捗とは独立しています。端末やファイルの保存先を変えると引き継がれない場合があります。ゲーム内の正確な配置はJEIで確認できます。</p>
+<details class="plan"><summary>開発ロードマップ　Phase 11.3以降</summary><p><b>11.0〜11.3　実装済み</b>　製作画面で数量を入力し、予約する材料と工程を見積もります。5機種をまたぐ加工、並列実行、注文一覧、取消、保存・再開に対応します。</p>
+<p><b>11.4　次の候補</b>　液体・気体・熱量も注文時に引き当て、副産物の収納先と取消時の扱いを決めます。既存の酸素・水素の用途を拡張し、新しい機械や道具につなげます。</p>
+<p><b>その先の構想</b>　鋼鉄・合金の工具と防具、段差を自動で上がる装備、ジェットパック、複数の工具を兼ねる電動ツール、量子装備、核分裂炉と核融合炉。装備は圧縮対象外です。実装順・材料・性能は未決定です。</p></details>
+</main>
+<dialog id="recipe" aria-label="材料を計算"><div id="bar"><div class="kicker">RECIPE　/　製造計画</div><button id="close">閉じる ×</button></div>__TREE__</dialog>
+<script>
+const stages=__STAGES__,q=s=>document.querySelector(s),key='mtno.route.22';
+const ids=stages.flatMap((s,i)=>s.steps.map((_,j)=>i+'-'+j));
+let done=new Set(),i=0;
+try{const data=JSON.parse(localStorage.getItem(key)||'[]');done=new Set(ids.filter(k=>data.includes(k)))}catch{q('#saved').textContent='このページ内のみ'}
+function save(){try{localStorage.setItem(key,JSON.stringify([...done]))}catch{q('#saved').textContent='このページ内のみ'}}
+function menu(){
+ q('#progress').max=ids.length;q('#progress').value=done.size;q('#count').textContent=done.size+' / '+ids.length;
+ q('nav').innerHTML=stages.map((s,k)=>{
+ const n=s.steps.filter((_,j)=>done.has(k+'-'+j)).length;
+ return '<button data-page="'+k+'" aria-current="'+(i===k)+'">'+s.art+'<span><small>'+String(k+1).padStart(2,'0')+' · '+s.t+'</small>'+s.heading+'</span><b>'+(n===s.steps.length?'✓':n+'/'+s.steps.length)+'</b></button>'
+ }).join('');
+ const active=q('nav [aria-current=true]');q('nav').scrollLeft=active.offsetLeft-q('nav').offsetLeft;
+ q('#resume').textContent=done.size<ids.length?'次の未完了へ ↓':'全工程クリア ✓';
+}
+function go(k,scroll=true){
+ i=k;const s=stages[i];menu();
+ q('#stagehead').innerHTML=s.art+'<div><div class="kicker">STEP '+String(i+1).padStart(2,'0')+'　/　'+s.t+'</div><h2>'+s.heading+'</h2></div>';
+ q('#goal').textContent=s.goal;
+ q('#tasks').innerHTML=s.steps.map((a,j)=>'<div class="task"><label><input type="checkbox" value="'+i+'-'+j+'" '+(done.has(i+'-'+j)?'checked':'')+'>'+a.name+'</label><p>'+a.desc+'</p><div class="links">'+a.items+'</div></div>').join('');
+ q('.side').innerHTML='<b>工場メモ</b><p>'+s.side+'</p><div class="links">'+s.links+'</div>';
+ q('#prev').disabled=!i;q('#next').disabled=i===stages.length-1;
+ if(scroll)q('#stage').scrollIntoView({block:'start'});
+}
+function pending(scroll){
+ const first=ids.find(k=>!done.has(k));go(first?Number(first.split('-')[0]):stages.length-1,scroll);
+ if(scroll&&first)q('input[value="'+first+'"]').closest('.task').scrollIntoView({block:'nearest'})
+}
+q('nav').onclick=e=>{let b=e.target.closest('[data-page]');if(b)go(+b.dataset.page)};
+q('#tasks').onchange=e=>{let x=e.target;if(x.checked)done.add(x.value);else done.delete(x.value);save();menu()};
+q('#reset').onclick=()=>{if(confirm('全工程のチェックを外しますか？')){done.clear();save();go(0,false)}};
+q('#resume').onclick=()=>pending(true);q('#prev').onclick=()=>go(i-1);q('#next').onclick=()=>go(i+1);
+q('main').onclick=e=>{const b=e.target.closest('[data-key]');if(!b)return;
+ q('#manual21').checked=i<2&&!b.closest('.budget');q('#count21').value=b.dataset.n;q('#pick21').value=b.dataset.key;q('#pick21').dispatchEvent(new Event('change'));
+ q('#tree21 details').open=true;q('#recipe').showModal();q('#recipe').scrollTop=0};
+q('#close').onclick=()=>q('#recipe').close();pending(false);
+</script></html>

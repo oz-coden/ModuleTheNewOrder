@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="All Rights Reserved"
+[[mods]]
+modId="probe"
+version="1.0.0"
+displayName="MTNO Integration Tests"
+[[dependencies.probe]]
+modId="mtno"
+mandatory=true
+versionRange="[0.1.0-alpha.14,)"
+ordering="AFTER"
+side="BOTH"

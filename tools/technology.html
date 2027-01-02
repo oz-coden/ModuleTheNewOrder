@@ -1,0 +1,91 @@
+<style>
+#tree21{--glow:#89efda;--edge:#385363;border-radius:14px;padding:clamp(10px,2vw,20px);border:1px solid var(--edge);background:linear-gradient(145deg,#173343,#12232e 70%);margin:14px 0 24px}
+#tree21 button,#tree21 select,#tree21 input{font:inherit;border-radius:6px;color:#e3f0fa;background:#101e28;border:1px solid var(--edge);padding:7px 10px;min-width:0;max-width:100%;cursor:pointer}
+#tree21 button:hover,#tree21 button:focus-visible,#tree21 button[aria-pressed=true]{background:#204b52;color:var(--glow);border-color:var(--glow)}
+#tree21 img{width:27px;height:27px;margin-right:6px}#tree21 h3{display:flex;align-items:center;margin:16px 0 5px;color:white}#tree21 h3 img{width:43px;height:43px;margin-right:12px}
+#jump21{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:16px}#jump21 button{display:grid;place-items:center;gap:2px;font-size:13px}#jump21 button img{margin:0;width:32px;height:32px}
+#pick21{width:100%;margin:7px 0}#tree21 .rack21{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+#tree21 .rack21 button{font-size:13px}#tree21 small{display:block;margin:8px 0;overflow-wrap:anywhere}
+#tree21 .mineral21{display:inline-block;font-size:13px;padding:4px 8px;margin:2px 4px 2px 0;background:#234352;border-radius:5px;color:#d8f0f8}
+#tree21 details{border:0;border-top:1px solid var(--edge);padding:10px 0;margin:12px 0 0;background:none}
+#tree21 summary{color:var(--glow);cursor:pointer}#tree21 .line21{color:#ffd489;font-weight:600}
+#tree21 .row21{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+@media(max-width:680px){#jump21{grid-template-columns:repeat(3,1fr)}#tree21 #jump21 button{font-size:12px;padding:6px 2px}}
+</style>
+<h2 id="phase105">技術ツリーと必要材料</h2>
+<p>強化キットを選び、下の材料を押して工程をさかのぼれます。ゲーム内では進捗画面に30の目標があります。達成順は自由です。</p>
+<div id="tree21">
+<div id="jump21"></div>
+<label for="pick21">製品・部品を選ぶ</label>
+<select id="pick21"></select>
+<div class="row21"><button id="prev21">← 戻る</button><button id="processor21">半導体</button><button id="relay21">無線化</button><button id="start21">最初の発電機</button></div>
+<div id="info21" aria-live="polite"></div>
+<details open><summary>材料の合計と加工設備</summary>
+<div class="row21"><label>目標個数　<input type="number" min="1" max="387420489" value="1" id="count21" style="width:9em"></label><button id="nine21">C9相当</button><button id="one21">1個</button></div>
+<label><input id="manual21" type="checkbox"> 作業台を優先して集計する</label>
+<div id="totals21"></div>
+<small>初期在庫はゼロ。チェックを外すと専用加工を優先。余った部品を再利用し、各工程を整数回に切り上げます。金属はインゴット、バニラの完成品はその品目で集計します。流体は倉庫から引く量です。設備の建設費・上流の蒸留や電解・下位キット・探索短縮は含みません。C9相当は個数の換算です。</small>
+</details>
+</div>
+<script>
+(()=>{
+const {book,names,pics,groups}=__TREE_DATA__;
+const el=k=>document.getElementById(k+'21'), label=k=>names[k]||k, fmt=n=>n.toLocaleString('ja-JP'), pic=k=>pics[k]||'';
+const head=['青銅','共鳴結晶','仮想化','空間制御','量子','特異点'];
+const keys=Array.from({length:6},(_,i)=>'tier_'+(i+2)+'_kit');
+const tag=(key,n)=>'<span class="mineral21">'+label(key)+' × '+fmt(n)+'</span>';
+const part=(key,n)=>!book[key]?tag(key,n):'<button data-go="'+key+'">'+pic(key)+label(key)+(n?' × '+fmt(n):'')+'</button>';
+const chips=map=>Object.entries(map).map(([k,v])=>tag(k,v)).join('');
+el('jump').innerHTML=keys.map((k,i)=>'<button data-go="'+k+'">'+pic(k)+'<b>T'+(i+2)+'</b>'+head[i]+'</button>').join('');
+for(const [group,title] of Object.entries(groups)){
+ const g=document.createElement('optgroup');g.label=title;
+ for(const [k,r] of Object.entries(book))if((r.group||'base')===group)g.append(new Option(label(k)+'   ·   '+k,k));
+ if(g.children.length)el('pick').append(g);
+}
+let current='',history=[];
+function calc(){
+ let raw={},gas={},stock={},plant={},jobs=0;
+ const n=Math.min(387420489,Math.max(1,Math.floor(Number(el('count').value)||1)));
+ function make(k,need){
+  let r=book[k];if(!r){raw[k]=(raw[k]||0)+need;return}
+  const use=Math.min(stock[k]||0,need);stock[k]=(stock[k]||0)-use;need-=use;if(!need)return;
+  const bench=el('manual').checked&&r.bench, yieldSize=bench||r.n, machine=bench?'workbench':r.kind;
+  const batches=Math.ceil(need/yieldSize);jobs+=batches;stock[k]+=batches*yieldSize-need;
+  plant[machine]=Math.max(plant[machine]||0,bench?0:r.tier);
+  for(let [a,v] of Object.entries(r.inputs))make(a,v*batches);
+  for(let [a,v] of Object.entries(r.fluid||{}))gas[a]=(gas[a]||0)+batches*v;
+ }
+ make(current,n);
+ el('totals').innerHTML='<p class="line21">'+fmt(n)+' 個分 ／ 計 '+fmt(jobs)+' 工程</p>'+chips(raw)+'<p>'+Object.entries(gas).map(([k,v])=>label(k)+' '+fmt(v)+' mB').join(' ・ ')+'</p><small>使用する設備の最低Tier</small>'+Object.entries(plant).map(([k,t])=>'<span class="mineral21">'+(t?'T'+t+' ':'')+label(k)+'</span>').join('');
+}
+function show(k,remember=true){
+ if(current&&current!==k&&remember)history.push(current);
+ current=k;el('pick').value=k;el('prev').disabled=!history.length;
+ for(let b of el('jump').children)b.setAttribute('aria-pressed',b.dataset.go===k);
+ const r=book[k],mode=r.kind==='cutter'?(k.endsWith('_rod')?'棒':'ワイヤー'):r.kind==='assembler'?'部品':'';
+ const used=Object.entries(book).filter(([,v])=>v.inputs[k]).map(([id])=>part(id,0));
+ el('info').innerHTML='<h3>'+pic(k)+label(k)+'</h3><small>mtno:'+k+'</small><p class="line21">'+(r.tier?'T'+r.tier+'以上の'+label(r.kind)+(mode?'（'+mode+'）':''):'作業台')+' → '+r.n+'個'+(r.bench?'　／　作業台では '+r.bench+'個':'')+'</p><div class="rack21">'+Object.entries(r.inputs).map(([id,n])=>part(id,n)).join('')+Object.entries(r.fluid||{}).map(([a,n])=>'<span class="mineral21">'+label(a)+' '+n+' mB</span>').join('')+'</div>'+(used.length?'<small>この品を使う主な製品</small><div class="rack21">'+used.join('')+'</div>':'');
+ calc();
+}
+el('tree').onclick=e=>{let b=e.target.closest('[data-go]');if(b)show(b.dataset.go)};
+el('prev').onclick=()=>{if(history.length)show(history.pop(),false)};
+el('pick').onchange=e=>show(e.target.value);el('count').oninput=calc;el('manual').onchange=calc;
+el('processor').onclick=()=>show('processor');el('relay').onclick=()=>show('wireless_relay');el('start').onclick=()=>show('t1_signal_generator');
+el('nine').onclick=()=>{el('count').value='387420489';calc()};el('one').onclick=()=>{el('count').value='1';calc()};
+show('tier_4_kit');
+})();
+</script>
+<h3>初めての工場から半導体へ</h3>
+<ol><li>信号発電機・粉砕機・精錬機・圧延機の4台分の共通部品は、銅インゴット10個、丸石32個、板材16枚とブルーストーンダスト1個で作れます。中央の専用材料は別に用意します。圧延機と切断機で板・棒・線を用意します。設置直後の組立機は「クラフト 3×3」です。左下で「部品」に切り替えると量産できます。「クラフト 3×3」では作業台と同じ個数を作れます。</li>
+<li>電子基板で成長機と端末、演算回路でコントローラー、記憶素子でドライブを作ります。倉庫と熱を用意すると、青銅で最初のT2キットを作れます。</li>
+<li>溶融炉をT2にするとインバーとエレクトラムが作れます。T2圧縮機と組立機で共鳴結晶、エンダー合金、アンテナを作れば無線化できます。</li>
+<li>砂を粉砕し、シリカと石炭粉を組立機へ。混合粉をT2圧縮機で固め、酸化・還元・結晶化・切断でウェハーを作ります。T3で水蒸気を使い、仮想化コアに進みます。</li></ol>
+<p>探索で短縮できる3つのレシピがあります。エンダーパールとブルーストーンダスト2個で共鳴粉末8個、ネザースターと高純度ブルーストーン2個で量子ドット32個、ネザライトインゴットと耐火合金2個でネザライト合金16個です。</p>
+<h3>モジュールでプロセッサを作る</h3>
+<p>空き28枠で <code>/function mtno:phase105</code> を実行します。コントローラーとドライブを隣接させて4枚のセルを入れ、端末、発電機、基礎モジュール3台を統合ケーブルで接続し、発電機のレバーをオンにします。</p>
+<table><thead><tr><th>設備</th><th>上からの順番と設定する製品</th></tr></thead><tbody>
+<tr><td>A　供給</td><td>熱抵抗器 → 蒸留機（蒸留水） → 電解分離機</td></tr>
+<tr><td>B　前工程</td><td>化学反応機（酸化処理シリコン） → 化学反応機（高純度シリコン） → 圧縮機（単結晶シリコン） → 切断機（ウェハー）</td></tr>
+<tr><td>C　後工程</td><td>洗浄機（洗浄済みウェハー） → 組立機（回路形成済みウェハー） → 切断機（半導体ダイ） → 組立機（マイクロプロセッサ）</td></tr>
+</tbody></table>
+<p>JEIから完成品を各行にドロップすると選択できます。Bに工業シリコン2個を入れてウェハー16枚を回収。Cにウェハー4枚・フォトマスク1個・金線1本を入れ、続いて集積回路8個と金線16本を追加するとプロセッサ16個を作れます。電解が備蓄上限で止まっても蒸留水は洗浄機で使えます。</p>
