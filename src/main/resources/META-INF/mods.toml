@@ -3,7 +3,7 @@ loaderVersion="[47,48)"
 license="All Rights Reserved"
 [[mods]]
 modId="mtno"
-version="0.1.0-alpha.27"
+version="0.1.0-alpha.28"
 displayName="ModuleTheNewOrder"
 description='''Bluestone-powered industrial machines. Connect devices by placing them side by side.'''
 [[dependencies.mtno]]

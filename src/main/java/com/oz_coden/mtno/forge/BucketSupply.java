@@ -24,11 +24,14 @@ final class BucketSupply {
     boolean available(Item item,int used){
         return filled(item)&&fluids().count(key(item))>=1000L*(used+1);
     }
+    boolean reserveAmount(Item item,long amount){
+        return amount>0&&fluids().take(key(item),amount)==amount;
+    }
     boolean reserve(Item item,int count,Order order){
         if(count==0)return true;
         var key=key(item);
         long amount=count*1000L;
-        if(fluids().take(key,amount)!=amount)return false;
+        if(!reserveAmount(item,amount))return false;
         // Cancellation returns the original empty buckets plus finite fluid.
         if(order!=null&&!(item==Items.WATER_BUCKET&&fluids.waterSource))
             order.inputs.add(Rack.recoveryCell("t1_fluid_cell",key,amount));

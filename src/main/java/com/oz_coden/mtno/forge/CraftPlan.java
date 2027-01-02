@@ -135,7 +135,7 @@ final class CraftPlan {
     }
     private boolean finish(State state){
         Frame f=state.frame;
-        if(++state.crafts>(worker==null?512:MAX_CRAFTS)){limited=true;return false;}
+        if(++state.crafts>(worker==null?TicketPlan.MAX_STEPS:MAX_CRAFTS)){limited=true;return false;}
         ItemStack result;
         List<ItemStack> returns=List.of();
         if(f.recipe instanceof ProcessOrder p){
@@ -267,8 +267,8 @@ final class CraftPlan {
         }
         Map<CompoundTag,Integer> claim=new LinkedHashMap<>();
         s.used.forEach((item,n)->claim.put(keys.get(item),n));
-        TicketPlan.add(claim,TicketPlan.liquid(Items.WATER_BUCKET),s.water);
-        TicketPlan.add(claim,TicketPlan.liquid(Items.LAVA_BUCKET),s.lava);
+        TicketPlan.add(claim,TicketPlan.liquid(Items.WATER_BUCKET),1000*s.water);
+        TicketPlan.add(claim,TicketPlan.liquid(Items.LAVA_BUCKET),1000*s.lava);
         var key=Bank.key(result);
         int actual=s.results.stream().filter(x->Bank.key(x).equals(key)).mapToInt(ItemStack::getCount).sum();
         if(actual<quantity)return null;

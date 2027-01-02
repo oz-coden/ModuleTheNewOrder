@@ -130,4 +130,4 @@ for i,v in db.items():
  if v['key']=='basic_module':v['rate']='4行 · 4,096 SU'
  if v['key']=='drive':v['rate']='16枠'
 html=(project/'tools/inventory.html').read_text().replace('@@DATA@@',json.dumps(list(db.values()),ensure_ascii=False)).replace('@@logo@@',icon('t1_assembler',True))
-(project/'docs/MTNO-alpha.27-Machines.html').write_text(html)
+(project/'docs/MTNO-alpha.28-Machines.html').write_text(html)

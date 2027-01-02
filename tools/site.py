@@ -13,9 +13,9 @@ tools = root / 'tools'
 pages = {
     'index.html': ('MTNO ホーム', None),
     'roadmap.html': ('ロードマップ', 'MTNO-Roadmap.html'),
-    'guide.html': ('操作ガイド', 'MTNO-alpha.27-Guide.html'),
-    'machines.html': ('機械図鑑', 'MTNO-alpha.27-Machines.html'),
-    'orders.html': ('数量試算', 'MTNO-alpha.27-Phase11.html'),
+    'guide.html': ('操作ガイド', 'MTNO-alpha.28-Guide.html'),
+    'machines.html': ('機械図鑑', 'MTNO-alpha.28-Machines.html'),
+    'orders.html': ('数量試算', 'MTNO-alpha.28-Phase11.html'),
 }
 
 def picture(match):

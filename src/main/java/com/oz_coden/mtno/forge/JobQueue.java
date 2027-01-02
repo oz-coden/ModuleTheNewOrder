@@ -14,31 +14,30 @@ final class JobQueue {
     static final int MAX=16;
     private static final class Job {
         final TicketPlan plan;
-        final JobGraph<CompoundTag> graph;
-        final Map<UUID,int[]> live=new LinkedHashMap<>();
-        boolean cancelled;
-        Job(TicketPlan plan){
+        final JobRun<CompoundTag> run;
+        Job(TicketPlan plan){this(plan,new BitSet(),false);}
+        Job(TicketPlan plan,BitSet done,boolean cancelled){
             this.plan=plan;
-            graph=new JobGraph<>(plan.reserved(),plan.steps());
+            run=new JobRun<>(plan.reserved(),plan.steps(),done,cancelled);
         }
-        boolean returning(){return cancelled||graph.finished();}
+        JobGraph.Step<CompoundTag> nextWaiting(){
+            return plan.steps().get(run.firstWaiting());
+        }
         CompoundTag save(){
             var tag=plan.save();
-            tag.putLongArray("Done",graph.completed().toLongArray());
-            tag.putBoolean("Cancel",cancelled);
+            tag.putLongArray("Done",run.completed().toLongArray());
+            tag.putBoolean("Cancel",run.cancelled());
             var list=new ListTag();
-            live.forEach((id,units)->{
-                var t=new CompoundTag();t.putUUID("Lease",id);t.putIntArray("Units",units);list.add(t);
+            run.forEachLease((id,units)->{
+                var t=new CompoundTag();t.putUUID("Lease",id);TicketPlan.sequence(t,"Units",units);list.add(t);
             });
             tag.put("Live",list);return tag;
         }
         static Job load(CompoundTag tag){
-            Job job=new Job(TicketPlan.load(tag));
-            BitSet.valueOf(tag.getLongArray("Done")).stream().forEach(job.graph::complete);
-            job.cancelled=tag.getBoolean("Cancel");
+            Job job=new Job(TicketPlan.load(tag),BitSet.valueOf(tag.getLongArray("Done")),tag.getBoolean("Cancel"));
             var list=tag.getList("Live",10);
             for(int i=0;i<list.size();i++){
-                var t=list.getCompound(i);job.live.put(t.getUUID("Lease"),t.getIntArray("Units"));
+                var t=list.getCompound(i);job.run.restore(t.getUUID("Lease"),TicketPlan.sequence(t,"Units"));
             }
             return job;
         }
@@ -49,27 +48,22 @@ final class JobQueue {
     int size(){return jobs.size();}
     boolean active(UUID id,UUID lease){
         var job=jobs.get(id);
-        return job!=null&&job.live.containsKey(lease);
+        return job!=null&&job.run.owns(lease);
     }
     void finish(UUID id,UUID lease){
         Job j=jobs.get(id);
-        if(j==null)return;
-        var indices=j.live.remove(lease);
-        if(indices==null)return;
-        for(int i:indices)j.graph.complete(i);
-        node.setChanged();
+        if(j!=null&&j.run.finish(lease))node.setChanged();
     }
     String admit(Grid grid,TicketPlan plan,boolean commit){
         if(size()>=MAX)return "queueFull";
         if(!grid.valid()||grid.controller!=node)return "network";
-        Job j=new Job(plan);
         if(plan.save().sizeInBytes()>262144)return "complex";
         Bank bank=new Bank(grid,Medium.ITEM);
         BucketSupply fluids=new BucketSupply(grid);
         for(var e:plan.reserved().entrySet()){
             int n=e.getValue();
             if(TicketPlan.fluid(e.getKey())){
-                if(!fluids.reserve(TicketPlan.bucket(e.getKey()),n,null))return "lowFluid";
+                if(!fluids.reserveAmount(TicketPlan.bucket(e.getKey()),n))return "lowFluid";
             }else if(bank.take(e.getKey(),n)!=n)return "missing";
         }
         long units=0;
@@ -80,6 +74,7 @@ final class JobQueue {
         for(var e:plan.reserved().entrySet())if(!TicketPlan.fluid(e.getKey()))units+=e.getValue();
         if(units>bank.free())return "full";
         if(commit){
+            Job j=new Job(plan);
             bank.commit();fluids.commit();jobs.put(UUID.randomUUID(),j);node.setChanged();
         }
         return "ordered";
@@ -87,7 +82,7 @@ final class JobQueue {
     boolean cancel(Grid g,UUID id){
         Job j=jobs.get(id);
         if(j==null||!g.valid()||g.controller!=node)return false;
-        j.cancelled=true;j.live.clear();
+        j.run.cancel();
         for(var m:g.workers)m.revoke(id);
         if(deposit(g,j))jobs.remove(id);
         node.setChanged();return true;
@@ -96,7 +91,7 @@ final class JobQueue {
         // Stage all item returns before writing any of them. If another
         // producer filled the drive, retain the entire balance and retry.
         var items=new Bank(g,Medium.ITEM);
-        var holdings=j.graph.recover();
+        var holdings=j.run.recover();
         for(var e:holdings.entrySet())if(!TicketPlan.fluid(e.getKey())
                 &&items.put(e.getKey(),e.getValue().intValue())!=e.getValue().intValue())return false;
         items.commit();
@@ -107,7 +102,7 @@ final class JobQueue {
         Item bucket=TicketPlan.bucket(key);
         if(bucket==Items.WATER_BUCKET&&j.plan.infinite())return;
         var fluid=BucketSupply.key(bucket);
-        long n=1000L*count;
+        long n=count;
         if(g!=null){
             var b=new Bank(g,Medium.FLUID);
             n-=b.put(fluid,n);b.commit();
@@ -119,7 +114,7 @@ final class JobQueue {
         Containers.dropItemStack(node.getLevel(),p.x,p.y,p.z,s);
     }
     void dismantle(){
-        for(var j:jobs.values())j.graph.recover().forEach((k,n)->{
+        for(var j:jobs.values())j.run.recover().forEach((k,n)->{
             if(TicketPlan.fluid(k))refundFluid(j,k,n,null);
             else if(n>64||n>ItemStack.of(k).getMaxStackSize())drop(Rack.recoveryCell("t1_item_cell",k,n));
             else drop(ItemStack.of(k).copyWithCount(n));
@@ -142,35 +137,24 @@ final class JobQueue {
         var it=jobs.entrySet().iterator();
         while(it.hasNext()){
             var entry=it.next();Job j=entry.getValue();
-            if(j.returning()){
+            if(j.run.returning()){
                 if(deposit(g,j)){it.remove();node.setChanged();}
                 continue;
             }
-            if(j.live.keySet().retainAll(live))node.setChanged();
-            if(free.isEmpty())continue;
-            var busy=new BitSet();
-            for(var lease:j.live.values())for(int unit:lease)busy.set(unit);
-            Map<Kind,Integer> available=new EnumMap<>(Kind.class);
-            for(var m:free)available.merge(m.kind(),m.grade.tier(),Math::max);
-            for(int i=0;i<j.graph.steps.size()&&!free.isEmpty();i++){
-                if(busy.get(i)||!j.graph.ready(i))continue;
-                var step=j.graph.steps.get(i);
-                if(available.getOrDefault(step.machine(),0)<step.tier())continue;
-                var m=free.stream().filter(x->x.kind()==step.machine()&&x.grade.tier()>=step.tier()).findFirst().orElse(null);
-                if(m==null){
-                    available.put(step.machine(),step.tier()-1);continue;
-                }
-                int[] units=new int[Math.min(m.grade.copies(),j.graph.steps.size()-i)];
-                int length=0;
-                for(int u=i;u<j.graph.steps.size()&&length<units.length;u++){
-                    if(!busy.get(u)&&j.graph.ready(u)&&step.equals(j.graph.steps.get(u))){
-                        units[length++]=u;busy.set(u);
-                    }
-                }
-                var ticket=new Order(Radio.Site.of(node),step.machine().ticks);
-                ticket.job=entry.getKey();ticket.lease=UUID.randomUUID();ticket.copies=length;
-                j.live.put(ticket.lease,Arrays.copyOf(units,length));
-                m.start(ticket);free.remove(m);node.setChanged();
+            if(j.run.retain(live))node.setChanged();
+            if(j.run.waiting()==0)continue;
+            // Prefer order-only and high-tier workers. Do not scan the job trace.
+            var workers=free.iterator();
+            while(workers.hasNext()&&j.run.waiting()>0){
+                var m=workers.next();
+                if(j.run.next(m.kind(),m.grade.tier())<0)continue;
+                var ticket=new Order(Radio.Site.of(node),m.kind().ticks);
+                ticket.job=entry.getKey();
+                ticket.lease=UUID.randomUUID();
+                ticket.copies=j.run.assign(ticket.lease,m.kind(),m.grade.tier(),m.grade.copies());
+                m.start(ticket);
+                workers.remove();
+                node.setChanged();
             }
         }
     }
@@ -188,21 +172,28 @@ final class JobQueue {
     List<TerminalPackets.JobLine> lines(Grid grid){
         List<TerminalPackets.JobLine> out=new ArrayList<>();
         jobs.forEach((id,j)->{
-            String status=j.cancelled?"refund":j.graph.finished()?"deposit":j.live.isEmpty()?"queued":"running";
+            String status=j.run.cancelled()?"refund":j.run.finished()?"deposit":j.run.active()==0?"queued":"running";
             var info=new ArrayList<Component>();
             info.add(jobText("summary",j.plan.requested(),j.plan.made(),j.plan.made()-j.plan.requested()));
-            for(var m:grid.workers)if(m.lease()!=null&&j.live.containsKey(m.lease())){
+            if(!j.run.returning()){
+                info.add(jobText("counts",j.run.active(),j.run.waiting(),j.run.blocked()));
+                if(j.run.waiting()>0){
+                    var next=j.nextWaiting();
+                    info.add(jobText("next",MTNO.item(next.machine().key(next.tier())).getDescription()));
+                }
+            }
+            for(var m:grid.workers)if(m.lease()!=null&&j.run.owns(m.lease())){
                 info.add(jobText("worker",MTNO.item(m.kind().key(m.grade.tier())).getDescription(),m.jobProgress(),
                         jobText(m.waitingPower()?"power":"running")));
                 if(info.size()>=8)break;
             }
             info.add(jobText("held"));
-            for(var e:j.graph.recover().entrySet()){
+            for(var e:j.run.recover().entrySet()){
                 if(info.size()>=15){info.add(Component.literal("…"));break;}
-                info.add(jobText("item",TicketPlan.label(e.getKey()),e.getValue()));
+                info.add(jobText(TicketPlan.fluid(e.getKey())?"fluid":"item",TicketPlan.label(e.getKey()),e.getValue()));
             }
-            out.add(new TerminalPackets.JobLine(id,TicketPlan.label(j.plan.target()),j.graph.count(),
-                    j.graph.steps.size(),status,info));
+            out.add(new TerminalPackets.JobLine(id,TicketPlan.label(j.plan.target()),j.run.count(),
+                    j.plan.steps().size(),status,info));
         });
         return out;
     }

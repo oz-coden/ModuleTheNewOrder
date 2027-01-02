@@ -22,5 +22,5 @@ for m in machines:
     pics[m]=icon('t1_'+m)
     names[m]=lang['block.mtno.t1_'+m]
 data=dict(examples=examples,names=names,routes=routes,pics=pics)
-out=project/'docs/MTNO-alpha.27-Phase11.html'
+out=project/'docs/MTNO-alpha.28-Phase11.html'
 out.write_text((project/'tools/order_preview.html').read_text(encoding='utf8').replace('__DATA__',json.dumps(data,ensure_ascii=False)),encoding='utf8')
